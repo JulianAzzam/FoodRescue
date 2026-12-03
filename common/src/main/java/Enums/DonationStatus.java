@@ -12,5 +12,5 @@ public enum DonationStatus {
     EXPIRED,
     INCOMPLETE,
     BLOCKED,
-    PERMANENTLY_CLOSED
+    PERMANENTLY_CLOSED // this could be covered by the previous 4 Statuses
 }
