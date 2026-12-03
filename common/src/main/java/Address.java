@@ -11,7 +11,7 @@ public class Address {
     private String postalCode;
     private String country;
 
-    public Address(String street, String city, String stateOrRegion, String postalCode, String country) {
+    public Address(String street, String city, String stateOrRegion, String postalCode, String country) { // Variables need default values
         this.street = street;
         this.city = city;
         this.stateOrRegion = stateOrRegion;
