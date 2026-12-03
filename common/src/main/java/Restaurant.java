@@ -10,6 +10,7 @@ import java.time.Duration;
 public class Restaurant extends User {
     private Location location;
     private Menu menu;
+    private String code;
 
     public Restaurant(UUID id, String email, String passwordHash, String name, LocalDateTime createdAt, LocalDateTime updatedAt, String phoneNumber, Address address, AccountStatus accountStatus, Location location, Menu menu) {
         super(id, email, passwordHash, name, createdAt, updatedAt, phoneNumber, address, accountStatus);

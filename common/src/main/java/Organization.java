@@ -11,7 +11,7 @@ public class Organization extends User {
     private Location location;
     private Storage storage;
     private OrganizationPreferences preferences;
-    private String code; // what is this ?
+    private String code; // Code used by volunteers to join an Organization
     private ArrayList<Volunteer> volunteers;
 
     public Organization(UUID id, String email, String passwordHash, String name, LocalDateTime createdAt, LocalDateTime updatedAt, String phoneNumber, Address address, AccountStatus accountStatus, Location location, Storage storage, OrganizationPreferences preferences, String code, ArrayList<Volunteer> volunteers) {
