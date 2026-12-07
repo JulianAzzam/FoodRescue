@@ -1,3 +1,4 @@
+import com.foodrescue.common.*;
 public class RestaurantSubscriber implements Subscriber {
     private Restaurant restaurant;
 

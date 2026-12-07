@@ -1,4 +1,4 @@
-package Enums;
+package com.foodrescue.common.enums;
 
 public enum DonationStatus {
     AVAILABLE,

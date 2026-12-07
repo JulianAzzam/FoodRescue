@@ -1,4 +1,4 @@
-
+package com.foodrescue.common;
 
 import java.util.ArrayList;
 import java.util.UUID;

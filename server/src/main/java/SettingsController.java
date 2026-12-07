@@ -1,3 +1,4 @@
+import com.foodrescue.common.*;
 import java.util.UUID;
 
 /** Settings aggregate is not yet defined in common; getSettings returns the current user model. */

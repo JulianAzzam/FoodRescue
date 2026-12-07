@@ -1,3 +1,4 @@
+import com.foodrescue.common.*;
 public class VolunteerSubscriber implements Subscriber {
     private Volunteer volunteer;
 

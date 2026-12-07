@@ -1,6 +1,6 @@
+package com.foodrescue.common;
 
-
-import Enums.AccountStatus;
+import com.foodrescue.common.enums.AccountStatus;
 
 import java.util.ArrayList;
 import java.util.UUID;
