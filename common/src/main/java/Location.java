@@ -1,0 +1,30 @@
+
+
+import java.util.ArrayList;
+import java.util.UUID;
+import java.time.LocalDateTime;
+import java.time.Duration;
+
+public class Location {
+    private double latitude;
+    private double longitude;
+    private Address address;
+    private String label;
+
+    public Location(double latitude, double longitude, Address address, String label) {
+        this.latitude = latitude;
+        this.longitude = longitude;
+        this.address = address;
+        this.label = label;
+    }
+
+    public double getLatitude() { return latitude; }
+    public void setLatitude(double latitude) { this.latitude = latitude; }
+    public double getLongitude() { return longitude; }
+    public void setLongitude(double longitude) { this.longitude = longitude; }
+    public Address getAddress() { return address; }
+    public void setAddress(Address address) { this.address = address; }
+    public String getLabel() { return label; }
+    public void setLabel(String label) { this.label = label; }
+    public double distanceTo(Location other) { throw new UnsupportedOperationException("Not implemented"); }
+}
