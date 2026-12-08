@@ -1,6 +1,6 @@
+package com.foodrescue.common;
 
-
-import Enums.AssignmentMode;
+import com.foodrescue.common.enums.AssignmentMode;
 
 import java.util.ArrayList;
 

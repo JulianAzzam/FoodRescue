@@ -1,3 +1,4 @@
+import com.foodrescue.common.*;
 import java.util.UUID;
 
 public class MenuController {

@@ -1,3 +1,4 @@
+import com.foodrescue.common.*;
 public class OrganizationSubscriber implements Subscriber {
     private Organization organization;
 

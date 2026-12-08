@@ -1,7 +1,8 @@
+import com.foodrescue.common.*;
 
 
-import Enums.DonationStatus;
-import Enums.NotificationType;
+import com.foodrescue.common.enums.DonationStatus;
+import com.foodrescue.common.enums.NotificationType;
 
 import java.util.UUID;
 

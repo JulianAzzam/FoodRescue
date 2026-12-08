@@ -1,7 +1,7 @@
+package com.foodrescue.common;
 
-
-import Enums.AssignmentMode;
-import Enums.DonationStatus;
+import com.foodrescue.common.enums.AssignmentMode;
+import com.foodrescue.common.enums.DonationStatus;
 
 import java.util.ArrayList;
 import java.util.UUID;
