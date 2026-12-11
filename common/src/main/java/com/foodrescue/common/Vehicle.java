@@ -1,15 +1,25 @@
 package com.foodrescue.common;
 
+import jakarta.persistence.*;
+
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.Duration;
 
+@Entity
+@Table(name = "vehicles")
 public class Vehicle {
+    protected Vehicle() { }
+
+    @Id
+    @Column(columnDefinition = "binary(16)")
     private UUID id;
     private String type;
     private double capacityKg;
     private boolean hasRefrigeration;
+    @Column(unique = true)
     private String licensePlate;
 
     public Vehicle(UUID id, String type, double capacityKg, boolean hasRefrigeration, String licensePlate) {
@@ -18,6 +28,13 @@ public class Vehicle {
         this.capacityKg = capacityKg;
         this.hasRefrigeration = hasRefrigeration;
         this.licensePlate = licensePlate;
+    }
+
+    @PrePersist
+    protected void assignId() {
+        if (id == null) {
+            id = UUID.randomUUID();
+        }
     }
 
     public UUID getId() { return id; }

@@ -1,22 +1,71 @@
 package com.foodrescue.common;
 
+import jakarta.persistence.*;
+
 import com.foodrescue.common.enums.AssignmentMode;
 import com.foodrescue.common.enums.DonationStatus;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.Duration;
 
+@Entity
+@Table(name = "donations")
 public class Donation {
+    protected Donation() { }
+
+    @Id
+    @Column(columnDefinition = "binary(16)")
     private UUID id;
+    @Column(name = "restaurant_id", columnDefinition = "binary(16)")
     private UUID restaurantId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "restaurant_id", insertable = false, updatable = false)
+    private Restaurant restaurant;
+    @Column(name = "organization_id", columnDefinition = "binary(16)")
     private UUID organizationId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "organization_id", insertable = false, updatable = false)
+    private Organization organization;
+    @Column(name = "volunteer_id", columnDefinition = "binary(16)")
     private UUID volunteerId;
-    private ArrayList<DonationItem> items;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "volunteer_id", insertable = false, updatable = false)
+    private Volunteer volunteer;
+    @OneToMany(mappedBy = "donation", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    private List<DonationItem> items = new ArrayList<>();
+    @Enumerated(EnumType.STRING)
     private DonationStatus status;
+    @Enumerated(EnumType.STRING)
     private AssignmentMode assignmentMode;
+    @Embedded
+    @AttributeOverrides({
+        @AttributeOverride(name = "latitude", column = @Column(name = "pickup_latitude")),
+        @AttributeOverride(name = "longitude", column = @Column(name = "pickup_longitude")),
+        @AttributeOverride(name = "label", column = @Column(name = "pickup_label")),
+        @AttributeOverride(name = "address.street", column = @Column(name = "pickup_address_street")),
+        @AttributeOverride(name = "address.city", column = @Column(name = "pickup_address_city")),
+        @AttributeOverride(name = "address.stateOrRegion", column = @Column(name = "pickup_address_state_or_region")),
+        @AttributeOverride(name = "address.postalCode", column = @Column(name = "pickup_address_postal_code")),
+        @AttributeOverride(name = "address.country", column = @Column(name = "pickup_address_country"))
+    })
     private Location pickupLocation;
+    @Embedded
+    @AttributeOverrides({
+        @AttributeOverride(name = "latitude", column = @Column(name = "dropoff_latitude")),
+        @AttributeOverride(name = "longitude", column = @Column(name = "dropoff_longitude")),
+        @AttributeOverride(name = "label", column = @Column(name = "dropoff_label")),
+        @AttributeOverride(name = "address.street", column = @Column(name = "dropoff_address_street")),
+        @AttributeOverride(name = "address.city", column = @Column(name = "dropoff_address_city")),
+        @AttributeOverride(name = "address.stateOrRegion", column = @Column(name = "dropoff_address_state_or_region")),
+        @AttributeOverride(name = "address.postalCode", column = @Column(name = "dropoff_address_postal_code")),
+        @AttributeOverride(name = "address.country", column = @Column(name = "dropoff_address_country"))
+    })
     private Location dropoffLocation;
     private LocalDateTime expiresAt;
     private LocalDateTime createdAt;
@@ -30,12 +79,12 @@ public class Donation {
     private LocalDateTime transporterConfirmedAt;
     private LocalDateTime organizationConfirmedAt;
 
-    public Donation(UUID id, UUID restaurantId, UUID organizationId, UUID volunteerId, ArrayList<DonationItem> items, DonationStatus status, AssignmentMode assignmentMode, Location pickupLocation, Location dropoffLocation, LocalDateTime expiresAt, LocalDateTime createdAt, LocalDateTime updatedAt, LocalDateTime earliestPickupAt, LocalDateTime latestPickupAt, Duration maxDeliveryDuration, LocalDateTime originalPickupAt, LocalDateTime assignmentRequestedAt, LocalDateTime awaitingConfirmationSince, LocalDateTime transporterConfirmedAt, LocalDateTime organizationConfirmedAt) {
+    public Donation(UUID id, UUID restaurantId, UUID organizationId, UUID volunteerId, List<DonationItem> items, DonationStatus status, AssignmentMode assignmentMode, Location pickupLocation, Location dropoffLocation, LocalDateTime expiresAt, LocalDateTime createdAt, LocalDateTime updatedAt, LocalDateTime earliestPickupAt, LocalDateTime latestPickupAt, Duration maxDeliveryDuration, LocalDateTime originalPickupAt, LocalDateTime assignmentRequestedAt, LocalDateTime awaitingConfirmationSince, LocalDateTime transporterConfirmedAt, LocalDateTime organizationConfirmedAt) {
         this.id = id;
         this.restaurantId = restaurantId;
         this.organizationId = organizationId;
         this.volunteerId = volunteerId;
-        this.items = items;
+        setItems(items);
         this.status = status;
         this.assignmentMode = assignmentMode;
         this.pickupLocation = pickupLocation;
@@ -53,16 +102,57 @@ public class Donation {
         this.organizationConfirmedAt = organizationConfirmedAt;
     }
 
+    @PrePersist
+    protected void assignId() {
+        if (id == null) {
+            id = UUID.randomUUID();
+        }
+    }
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
     public UUID getRestaurantId() { return restaurantId; }
-    public void setRestaurantId(UUID restaurantId) { this.restaurantId = restaurantId; }
+    public void setRestaurantId(UUID restaurantId) {
+        this.restaurantId = restaurantId;
+        this.restaurant = null;
+    }
+    public Restaurant getRestaurant() { return restaurant; }
     public UUID getOrganizationId() { return organizationId; }
-    public void setOrganizationId(UUID organizationId) { this.organizationId = organizationId; }
+    public void setOrganizationId(UUID organizationId) {
+        this.organizationId = organizationId;
+        this.organization = null;
+    }
+    public Organization getOrganization() { return organization; }
     public UUID getVolunteerId() { return volunteerId; }
-    public void setVolunteerId(UUID volunteerId) { this.volunteerId = volunteerId; }
-    public ArrayList<DonationItem> getItems() { return items; }
-    public void setItems(ArrayList<DonationItem> items) { this.items = items; }
+    public void setVolunteerId(UUID volunteerId) {
+        this.volunteerId = volunteerId;
+        this.volunteer = null;
+    }
+    public Volunteer getVolunteer() { return volunteer; }
+    public List<DonationItem> getItems() { return java.util.Collections.unmodifiableList(items); }
+    public void setItems(List<DonationItem> items) {
+        List<DonationItem> replacement = items == null ? new ArrayList<>() : new ArrayList<>(items);
+        for (DonationItem item : new ArrayList<>(this.items)) {
+            removeItem(item);
+        }
+        for (DonationItem item : replacement) {
+            addItem(item);
+        }
+    }
+    public void addItem(DonationItem item) {
+        java.util.Objects.requireNonNull(item, "item");
+        if (!items.contains(item)) {
+            items.add(item);
+        }
+        if (item.getDonation() != this) {
+            item.setDonation(this);
+        }
+    }
+    public void removeItem(DonationItem item) {
+        if (items.remove(item) && item.getDonation() == this) {
+            item.setDonation(null);
+        }
+    }
     public DonationStatus getStatus() { return status; }
     public void setStatus(DonationStatus status) { this.status = status; }
     public AssignmentMode getAssignmentMode() { return assignmentMode; }

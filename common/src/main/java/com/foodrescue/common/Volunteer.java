@@ -1,14 +1,24 @@
 package com.foodrescue.common;
 
+import jakarta.persistence.*;
+
 import com.foodrescue.common.enums.AccountStatus;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.Duration;
 
+@Entity
+@Table(name = "volunteers")
 public class Volunteer extends User {
+    protected Volunteer() { }
+
+    @Embedded
     private Location location;
+    @OneToOne(fetch = FetchType.LAZY, cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    @JoinColumn(name = "vehicle_id", unique = true)
     private Vehicle vehicle;
 
     public Volunteer(UUID id, String email, String passwordHash, String name, LocalDateTime createdAt, LocalDateTime updatedAt, String phoneNumber, Address address, AccountStatus accountStatus, Location location, Vehicle vehicle) {

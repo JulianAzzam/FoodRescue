@@ -1,11 +1,17 @@
 package com.foodrescue.common;
 
+import jakarta.persistence.*;
+
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.Duration;
 
+@Embeddable
 public class Address {
+    protected Address() { }
+
     private String street;
     private String city;
     private String stateOrRegion;
