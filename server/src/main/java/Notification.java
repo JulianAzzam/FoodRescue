@@ -1,3 +1,5 @@
+import jakarta.persistence.*;
+
 import com.foodrescue.common.*;
 
 
@@ -6,12 +8,25 @@ import com.foodrescue.common.enums.NotificationType;
 
 import java.util.UUID;
 
+@Entity
+@Table(name = "notifications")
 public class Notification {
+    protected Notification() { }
+
+    @Id
+    @Column(columnDefinition = "binary(16)")
     private UUID id;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "to_user_id")
     private User to;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "from_user_id")
     private User from;
+    @Column(name = "message_text")
     private String update;
+    @Enumerated(EnumType.STRING)
     private DonationStatus stage;
+    @Enumerated(EnumType.STRING)
     private NotificationType type;
 
     public Notification(UUID id, User to, User from, String update, DonationStatus stage, NotificationType type) {
@@ -21,6 +36,13 @@ public class Notification {
         this.update = update;
         this.stage = stage;
         this.type = type;
+    }
+
+    @PrePersist
+    protected void assignId() {
+        if (id == null) {
+            id = UUID.randomUUID();
+        }
     }
 
     public UUID getId() { return id; }

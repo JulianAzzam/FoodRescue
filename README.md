@@ -22,7 +22,7 @@ The first Minimum Viable Product (MVP) includes:
 
 | Technology | Purpose |
 |---|---|
-| Java 21 | Application development |
+| Java 25 | Application development |
 | JavaFX | Graphical user interface |
 | Maven | Build and dependency management |
 | OCSF | Client-server communication |
@@ -137,23 +137,166 @@ Make sure that Maven reports `BUILD SUCCESS`.
 
 ## Database Configuration
 
-1. Start MySQL Server.
-2. Create a database for FoodRescue.
-3. Configure the server database connection.
-4. Apply the database initialization scripts when available.
-5. Verify that the server can connect to the database.
+Stage 1 uses JDK 25, Hibernate ORM 7.4.17.Final, Jakarta Persistence 3.2.0 and
+MySQL Connector/J 26.10.0. Hibernate 7.4 supports Java 25 and Persistence 3.2;
+Connector/J 26.10 requires MySQL **8.4 or newer** and Java 8 or newer.
+See [Hibernate compatibility](https://hibernate.org/orm/releases/7.4/) and
+[Connector/J compatibility](https://dev.mysql.com/doc/connector-j/en/connector-j-versions.html).
 
-The database connection requires the following values:
+1. Start a local MySQL 8.4+ instance.
+2. Create the database before starting Hibernate:
 
-- Database host.
-- Database port.
-- Database name.
-- Database username.
-- Database password.
+   ```sql
+   CREATE DATABASE foodrescue CHARACTER SET utf8mb4;
+   ```
 
-Use local configuration files or environment variables to store these values.
+3. Provision a local database account with SELECT, INSERT, UPDATE, DELETE, CREATE,
+   ALTER, INDEX and REFERENCES privileges on this database. Schema updates require
+   DDL privileges; use a dedicated development database.
+4. Copy `.env.example` to `.env` as a local reference and replace the placeholders.
+   Both `.env` and `.env.*` are ignored, except `.env.example`.
+   **The application does not automatically load .env files.** Export the variables
+   into the process environment, or configure them in the IDE run configuration:
 
-**Never commit database passwords, API keys or other credentials to GitHub.**
+   | Variable | Example / purpose |
+   |---|---|
+   | `DB_HOST` | `localhost` (hostname or IPv4 address) |
+   | `DB_PORT` | `3306` |
+   | `DB_NAME` | `foodrescue` (letters, digits and underscores) |
+   | `DB_USERNAME` | Your local account name |
+   | `DB_PASSWORD` | Your local account password |
+
+   All five values are required. Never commit real credentials.
+
+5. Build from the repository root and run the standalone initialization check:
+
+   ```powershell
+   mvn.cmd -B -ntp clean install
+   mvn.cmd -pl server org.codehaus.mojo:exec-maven-plugin:3.5.0:java "-Dexec.mainClass=com.foodrescue.server.persistence.DatabaseSmokeTest"
+   ```
+
+   On other platforms use `mvn` in place of `mvn.cmd`. Alternatively run
+   `com.foodrescue.server.persistence.DatabaseSmokeTest` in the IDE with the
+   Server module runtime classpath and the five environment variables.
+
+The Server's `DatabaseConfiguration.fromEnvironment()` constructs
+`jdbc:mysql://DB_HOST:DB_PORT/DB_NAME` and supplies the URL, username and password
+as properties to `Persistence.createEntityManagerFactory("foodrescue", properties)`.
+Credentials are never stored in Common or Client. The Server persistence unit
+explicitly registers Common's persistent types and the existing server Notification.
+
+The local setting is `hibernate.hbm2ddl.auto=update`. Initialization connects to
+MySQL and creates or updates tables; it does not create the database itself.
+Schema errors abort startup. The smoke check then runs `SELECT 1`, validates the
+schema and closes its EntityManager and EntityManagerFactory. No transactions,
+CRUD adapter, repositories or communication logic are introduced. Do not change
+the schema setting to `create` or `create-drop` against existing databases.
+Use reviewed migrations for future production deployments.
+
+### Persistence Model
+
+- `User` is an abstract entity with JOINED inheritance. Common account data is
+  in `users`; `restaurants`, `organizations`, `volunteers` and `admins`
+  each reference `users.id` through their primary key.
+- `FoodItem` is a mapped superclass, with no table. `MenuItem` and
+  `DonationItem` independently store their inherited attributes. Food string
+  lists are copied on construction and assignment, so sharing constructor inputs
+  does not couple menu and donation snapshots. There is no MenuItem-to-DonationItem FK.
+- `Address`, `Location` and `OrganizationPreferences` are embedded value
+  objects. Pickup and dropoff location columns have separate prefixes.
+  `Storage` and `Vehicle` retain their existing identity and are entities.
+- Existing caller-supplied UUIDs are preserved. If absent, a pre-persist callback
+  assigns `UUID.randomUUID()` (v4). Menu now has a UUID generated on construction,
+  as it needs an identity for item FKs. No Hibernate ID generator runs in addition.
+  Callers supplying identifiers must supply UUID v4. All UUID PK/FK columns use
+  BINARY(16); never substitute UUID strings in FK columns.
+- Enums use STRING. Element collections have order columns; mapped collections are lazy.
+  The only cascade operations are PERSIST and MERGE for menu/items,
+  donation/items, restaurant/menu, organization/storage and volunteer/vehicle.
+  There are no REMOVE cascades or orphan removal.
+- Account email is non-null and unique. Organization join code and vehicle
+  license plate are unique when present. These uniqueness rules assume codes
+  identify one organization and plates identify one vehicle; other nullable
+  attributes retain their existing optionality.
+
+### Foreign Keys and Ownership
+
+| Foreign key | Mapping |
+|---|---|
+| `restaurants.id`, `organizations.id`, `volunteers.id`, `admins.id` -> `users.id` | JOINED subclass identity |
+| `restaurants.menu_id` -> `menus.id` | Lazy one-to-one; unique FK |
+| `menu_items.menu_id` -> `menus.id` | Required many-to-one; Menu.items is inverse one-to-many |
+| `donation_items.donation_id` -> `donations.id` | Required many-to-one; Donation.items is inverse one-to-many |
+| `donations.restaurant_id` -> `restaurants.id` | Lazy many-to-one |
+| `donations.organization_id` -> `organizations.id` | Optional lazy many-to-one |
+| `donations.volunteer_id` -> `volunteers.id` | Optional lazy many-to-one |
+| `volunteers.organization_id` -> `organizations.id` | Organization.volunteers owns a unidirectional one-to-many |
+| `organizations.storage_id` -> `storages.id` | Lazy one-to-one; unique FK |
+| `volunteers.vehicle_id` -> `vehicles.id` | Lazy one-to-one; unique FK |
+| `notifications.to_user_id`, `notifications.from_user_id` -> `users.id` | Lazy many-to-one, no user cascades |
+| Collection table owner columns -> entity `id` | String and enum element collections |
+
+Donation retains its public UUID constructor/accessors. To preserve that existing
+API without creating partial User entities, its UUID fields own the FK writes;
+the corresponding associations are read-only views of the same columns. There is
+one physical column per FK. After an ID setter changes a FK, reload/refresh the
+Donation before navigating its association (the setter clears the previous view).
+This is a deliberate compatibility exception to avoiding duplicate ID/association
+fields. Organization and volunteer assignment, dropoff locations and lifecycle
+timestamps remain nullable.
+
+Use `addItem`, `removeItem`, `setItems` or the item's owner setter to update
+Menu/Donation ownership. Collection getters are unmodifiable views; both sides
+are kept consistent. Removing an item does not delete it. Because an item must
+have an owner, reassign it or explicitly delete it in a future persistence layer
+before flushing a removal. Menu/Donation item iteration order is not persisted;
+string and preference lists preserve their order. No business stubs are implemented.
+
+The one-to-one menu, storage and vehicle mappings assume exclusive ownership
+from the model's singular attributes. Organization.volunteers assumes a volunteer
+belongs to at most one organization; there is no reciprocal organization attribute
+on Volunteer and none is invented. Donation restaurant IDs stay nullable because
+the existing model imposes no validation; whether every donation must have a
+restaurant should be confirmed before tightening that constraint.
+
+### Expected Tables
+
+Entity tables: `users`, `restaurants`, `organizations`, `volunteers`, `admins`,
+`menus`, `menu_items`, `donations`, `donation_items`, `storages`, `vehicles`,
+`notifications`.
+
+Element collection tables: `MenuItem_allergens`, `MenuItem_ingredients`,
+`DonationItem_allergens`, `DonationItem_ingredients`,
+`organization_accepted_categories`, `organization_excluded_allergens`,
+`organization_preferred_assignment_modes`. MySQL table name casing may vary
+with the server's `lower_case_table_names` setting. No FoodItem or value object tables
+are generated.
+
+### Unresolved Models and Communication Concerns
+
+There is no Incident or RegistrationRequest entity in this repository, so no
+invented tables or relationships are added. RegistrationForm is an input object,
+contains a raw password and has no User association; it is deliberately not
+persisted. Controllers, subscribers, publisher and DatabaseAdapter remain
+infrastructure classes.
+
+The shared classes currently do not implement Serializable. OCSF object
+serialization would therefore fail without a future communication decision.
+Hibernate lazy proxies and persistent collections can also cause detached access
+errors, unexpectedly load large graphs, and introduce cycles through item owners.
+Do not send live managed entity graphs directly over OCSF. This stage reports the
+issue and does not redesign the communication layer.
+
+### Stage 1 Validation
+
+- `mvn.cmd -B -ntp clean install` succeeds for Common, Client and Server on JDK 25.
+- A temporary offline bootstrap initializes all 12 entity mappings and generates
+  the 19 expected table definitions and their foreign keys without database access.
+  The temporary bootstrap source was removed after validation.
+- The standalone database smoke entry point rejects missing configuration with
+  `Required environment variable is missing: DB_HOST`. No DB environment
+  variables were configured during implementation, so live MySQL connectivity,
+  schema updates and schema validation could not be verified.
 
 ## Dependency Management
 
