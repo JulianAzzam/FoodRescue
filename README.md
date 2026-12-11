@@ -298,6 +298,146 @@ issue and does not redesign the communication layer.
   variables were configured during implementation, so live MySQL connectivity,
   schema updates and schema validation could not be verified.
 
+## DatabaseAdapter Usage
+
+`DatabaseAdapter` is in the Server module's default package, with the existing
+controllers. Do not expose it to Client. Set the Stage 1 database environment
+variables before the first call to `getInstance()`.
+
+The public API is:
+
+```java
+public static DatabaseAdapter getInstance();
+public <T> T execute(Function<EntityManager, T> operation);
+public <T> T create(T entity);
+public <T> T read(Class<T> entityClass, UUID id);
+public <T> List<T> readAll(Class<T> entityClass);
+public <T> T update(T entity);
+public <T> boolean delete(Class<T> entityClass, UUID id);
+public void close();
+```
+
+Initialization is lazy and synchronized. All callers receive the same adapter
+and EntityManagerFactory. Each operation creates its own EntityManager and
+resource-local transaction. Operations can run concurrently.
+
+### CRUD Operations
+
+Use existing mapped entity classes:
+
+```java
+DatabaseAdapter database = DatabaseAdapter.getInstance();
+Vehicle vehicle = database.create(new Vehicle(null, "Van", 200, false, "DEMO-001"));
+Vehicle found = database.read(Vehicle.class, vehicle.getId());
+List<Vehicle> vehicles = database.readAll(Vehicle.class);
+found.setCapacityKg(300);
+Vehicle merged = database.update(found);
+boolean removed = database.delete(Vehicle.class, merged.getId());
+```
+
+`create` uses persist and preserves the entity's UUID strategy. `read` returns
+null when no entity exists. `readAll` uses the Criteria API and returns an empty
+list when no entities exist. `update` returns the result of merge, which can be
+a different object. Merge can insert a new entity; it is not an update-only
+operation. `delete` returns false when no entity exists.
+
+Controllers must check permissions and business rules before each operation.
+A generic delete method does not give permission to delete historical records.
+Foreign key and other database constraint failures propagate to the caller.
+
+### Custom Queries and Atomic Operations
+
+Use parameters for values. Never build queries from untrusted input:
+
+```java
+List<Donation> donations = database.execute(entityManager ->
+        entityManager.createQuery(
+                        "select donation from Donation donation where donation.status = :status",
+                        Donation.class)
+                .setParameter("status", DonationStatus.AVAILABLE)
+                .getResultList());
+```
+
+Use the supplied EntityManager for all work in one transaction. Criteria queries
+and JPA locks are available through this manager:
+
+```java
+database.execute(entityManager -> {
+    Vehicle managed = entityManager.find(
+            Vehicle.class, vehicleId, LockModeType.PESSIMISTIC_WRITE);
+    if (managed == null) {
+        throw new IllegalArgumentException("Vehicle does not exist");
+    }
+    managed.setCapacityKg(300);
+    entityManager.persist(new Storage(null, 500, 0, true, false, 4));
+    return null;
+});
+```
+
+The adapter commits only after the callback succeeds. If the callback, begin or
+commit fails, the adapter rolls back an active transaction and rethrows the
+original failure. Rollback and manager-close failures are attached as suppressed
+exceptions when another failure already exists. A close failure after a successful
+commit propagates, although the data is already committed; do not retry blindly.
+
+Do not call CRUD methods or `execute` inside an execute callback. Nested calls
+are rejected. Do not close the supplied EntityManager or manage its transaction.
+Do not pass it to another thread or retain it for later work.
+
+### Detached Data and Shutdown
+
+Entities returned by CRUD or execute are detached after the manager closes.
+Changes to a detached entity do not reach the database until merge. Access needed
+lazy relationships inside execute. For example, materialize a list of names:
+
+```java
+List<String> itemNames = database.execute(entityManager ->
+        entityManager.find(Menu.class, menuId).getItems().stream()
+                .map(MenuItem::getName)
+                .toList());
+```
+
+Handle a missing Menu before accessing its items in application code. Return
+materialized data, not a query or stream that needs an open EntityManager.
+Do not send managed entity graphs, lazy proxies or persistent collections through
+OCSF. Prepare the permitted response data while the manager is open. Existing
+serialization concerns still apply; relationships remain lazy.
+
+At server shutdown, stop accepting requests and drain the request workers. Then
+call `database.close()` from the lifecycle thread. A fair read/write lock lets
+active database operations finish before the factory closes. Waiting and later
+operations are rejected after close. Close is idempotent, and the singleton does
+not reopen. Calling close inside a callback is rejected.
+
+A JVM shutdown hook also calls close during normal JVM shutdown. There is no
+server lifecycle entry point yet, so a future server entry point must perform
+the request-draining steps. Forced process termination cannot run shutdown hooks.
+
+### Adapter Tests
+
+Run the build and tests from the repository root:
+
+```powershell
+mvn.cmd -B -ntp clean verify
+```
+
+The integration suite reuses the production persistence unit and mapped entities
+with a randomly named H2 in-memory database. H2 and JUnit are test-only
+dependencies. The suite supplies its factory through a package-private
+initialization overload. Production callers use the public getInstance method
+and the existing environment configuration.
+
+Tests do not read development database credentials or connect to MySQL.
+The create-drop schema setting is used only for the isolated in-memory database.
+Coverage includes concurrent singleton initialization, CRUD, missing entities,
+rollback, atomic operations, constraints, queries, locking, detached results,
+manager cleanup, concurrent operations and coordinated shutdown. Separate failure
+tests verify rollback, commit and resource-cleanup exception handling.
+
+These tests do not verify MySQL-specific SQL, collation or locking behavior.
+Run the Stage 1 smoke check against a configured local MySQL instance to verify
+connectivity and schema initialization.
+
 ## Dependency Management
 
 The project uses Maven to manage dependencies.
