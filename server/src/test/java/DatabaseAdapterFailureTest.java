@@ -1,3 +1,5 @@
+package com.foodrescue.server.persistence;
+
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.EntityTransaction;
