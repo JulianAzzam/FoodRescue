@@ -20,7 +20,7 @@
         <class>com.foodrescue.common.Address</class>
         <class>com.foodrescue.common.Location</class>
         <class>com.foodrescue.common.OrganizationPreferences</class>
-        <class>Notification</class>
+        <class>com.foodrescue.server.persistence.Notification</class>
         <exclude-unlisted-classes>true</exclude-unlisted-classes>
         <properties>
             <property name="jakarta.persistence.jdbc.driver" value="com.mysql.cj.jdbc.Driver"/>

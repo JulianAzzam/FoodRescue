@@ -183,7 +183,7 @@ The Server's `DatabaseConfiguration.fromEnvironment()` constructs
 `jdbc:mysql://DB_HOST:DB_PORT/DB_NAME` and supplies the URL, username and password
 as properties to `Persistence.createEntityManagerFactory("foodrescue", properties)`.
 Credentials are never stored in Common or Client. The Server persistence unit
-explicitly registers Common's persistent types and the existing server Notification.
+explicitly registers Common's persistent types and the existing server com.foodrescue.server.persistence.Notification.
 
 The local setting is `hibernate.hbm2ddl.auto=update`. Initialization connects to
 MySQL and creates or updates tables; it does not create the database itself.

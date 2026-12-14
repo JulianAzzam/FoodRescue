@@ -1,4 +1,6 @@
 import com.foodrescue.common.*;
+import com.foodrescue.server.persistence.Notification;
+
 public class RestaurantSubscriber implements Subscriber {
     private Restaurant restaurant;
 

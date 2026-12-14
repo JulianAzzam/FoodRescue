@@ -1,3 +1,5 @@
+package com.foodrescue.server.persistence;
+
 import jakarta.persistence.*;
 
 import com.foodrescue.common.*;
