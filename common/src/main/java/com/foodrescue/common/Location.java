@@ -1,13 +1,20 @@
 package com.foodrescue.common;
 
+import jakarta.persistence.*;
+
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.Duration;
 
+@Embeddable
 public class Location {
+    protected Location() { }
+
     private double latitude;
     private double longitude;
+    @Embedded
     private Address address;
     private String label;
 
