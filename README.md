@@ -526,6 +526,66 @@ mvn -pl client javafx:run
 
 You can start multiple client instances to test communication between users.
 
+## OCSF Communication
+Build all modules and run the socket integration tests:
+
+```powershell
+mvn.cmd -B -ntp clean install
+```
+
+Start the client:
+
+```powershell
+mvn.cmd -pl client javafx:run
+```
+
+The first screen asks for the server host and port. Enter the address and select
+Connect. It shows connection errors and allows retry or disconnection. Closing
+the window closes the connection. This screen connects to OCSF; it does not
+perform account login.
+
+`SERVER_HOST` is the server bind address and the client's destination host.
+The default is `localhost`; the default port is `3000`. Set the variables
+separately for each process. For a remote client, use the server's reachable
+address. The server can bind to `0.0.0.0` to accept connections on all IPv4
+interfaces. Constructors also accept explicit host and port values; server port
+0 selects an available port for tests. These values are process environment
+variables; the application does not automatically load a .env file.
+
+Each Request has a UUID v4. Its Response has the same UUID. Concurrent requests
+can complete in any order. Use a new UUID for each request; duplicate pending
+UUIDs are rejected. `send` returns a CompletableFuture and has a 10-second
+default timeout. An overload accepts a Duration. Timeout or cancellation removes
+the pending correlation but does not cancel work already accepted by the server.
+Ignore late responses. Do not reuse request IDs or block the OCSF reader thread
+with future callbacks. Use asynchronous callbacks for slow application work.
+
+Application errors use `response.isSuccess()` and `response.getError()`.
+Transport errors, timeouts and disconnections complete pending futures
+exceptionally. After disconnection, create a new FoodRescueClient and connect
+again. Do not use the inherited raw send/open methods for application requests.
+
+Use serializable communication data as payloads. Existing domain entities are
+not made serializable; controller results need explicit communication data
+before those routes can return real domain information. Lists are copied and
+their elements are checked for serializability. Do not send Hibernate-managed
+entities or proxies over OCSF.
+
+OCSF uses one socket reader per client. A server worker pool runs dispatcher
+calls outside OCSF's global receive lock, and writes are synchronized per
+connection. Controller implementations must be safe for concurrent calls.
+Malformed messages close that client connection. Other clients stay connected.
+Connection and serialization handshakes have five-second timeouts; normal socket
+reads wait for messages. A failed peer handshake does not stop the listener.
+This stage uses Java object serialization for local or trusted peers; it does
+not add authentication, encryption or an untrusted-input serialization policy.
+
+Call `FoodRescueServer.shutdown()` or `close()` for graceful shutdown. It stops
+accepting work, waits up to five seconds for accepted requests, interrupts
+remaining work and closes all connections. The server entry point installs a
+JVM shutdown hook. Client.close fails outstanding requests and closes its socket.
+No DatabaseAdapter or entity changes are required for this communication stage.
+
 ## Testing
 
 Run all tests:

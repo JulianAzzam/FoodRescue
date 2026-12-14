@@ -1,0 +1,52 @@
+Object-Oriented Software Engineering: Practical Software Development using UML and Java
+By Timothy C. Lethbridge and Robert Laganière
+
+Open Source License
+
+The source code for the book is issued under the following open-source terms:
+
+1. The software is Copyright © 2001 Timothy C. Lethbridge and Robert Laganière.
+
+2. The software is released on an as-is basis and without any warranties of any
+kind. In particular, the software is not guaranteed to be fault-tolerant or free
+from failure, so it should not be used in any context where there are public
+safety, financial or other risks should a failure occur. Any use, and any
+consequent failure, is purely the responsibility of the user.
+
+3. No support will be provided for this software.
+
+4. Permission is hereby granted to use, copy, modify, and distribute this source
+code, or portions thereof, for any purpose, without fee, subject to the following
+restrictions:
+
+- The origin of this source code must not be misrepresented.
+- Altered versions must be plainly marked as such and must not be misrepresented
+  as being the original source.
+- The copyright notice may not be removed or altered from any source or altered
+  source distribution.
+- Executables containing OCSF or parts of it must state that the software
+  "contains the Object Client-Server Framework copyright © 2001 By Timothy C.
+  Lethbridge and Robert Laganière, www.lloseng.com". This notice must be displayed
+  in the user interface wherever the copyright for the software itself is
+  displayed. The documentation must also contain this notice.
+- This license must be distributed with any distribution of the source or
+  altered source.
+
+5. The authors welcome any feedback, proposal for changes, or proposal for
+improvement of this software. The authors will be free to choose whether or not
+to incorporate some or all of the proposed changes into subsequent versions.
+Such versions will also be issued under this license or a similar one.
+
+6. The original of this license may be found at www.lloseng.com.
+
+Source:
+https://www.site.uottawa.ca/school/research/lloseng/supportMaterial/source/openSourceLicense.html
+
+FoodRescue local alterations to the lecturer-provided version 2.12:
+- A protected server-socket creation hook supports bind addresses and ephemeral ports.
+- Server.close is overridable for graceful application shutdown.
+- Stop flags and reader/listener references are volatile for thread visibility.
+- Sends retain local stream references to handle concurrent disconnects safely.
+- Server writes are synchronized, flushed and reset after each response.
+- Connection and stream handshakes have five-second timeouts.
+- Failed peer handshakes do not stop the listener.
