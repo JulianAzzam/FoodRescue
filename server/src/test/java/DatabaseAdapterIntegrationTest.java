@@ -1,3 +1,5 @@
+package com.foodrescue.server.persistence;
+
 import com.foodrescue.common.Menu;
 import com.foodrescue.common.MenuItem;
 import com.foodrescue.common.Storage;
