@@ -277,7 +277,7 @@ are generated.
 There is no Incident or RegistrationRequest entity in this repository, so no
 invented tables or relationships are added. RegistrationForm is an input object,
 contains a raw password and has no User association; it is deliberately not
-persisted. Controllers, subscribers, publisher and DatabaseAdapter remain
+persisted. Controllers, subscribers, publisher and com.foodrescue.server.persistence.DatabaseAdapter remain
 infrastructure classes.
 
 The shared classes currently do not implement Serializable. OCSF object
@@ -298,7 +298,7 @@ issue and does not redesign the communication layer.
   variables were configured during implementation, so live MySQL connectivity,
   schema updates and schema validation could not be verified.
 
-## DatabaseAdapter Usage
+## com.foodrescue.server.persistence.DatabaseAdapter Usage
 
 `DatabaseAdapter` is in the Server module's default package, with the existing
 controllers. Do not expose it to Client. Set the Stage 1 database environment
@@ -307,7 +307,7 @@ variables before the first call to `getInstance()`.
 The public API is:
 
 ```java
-public static DatabaseAdapter getInstance();
+public static com.foodrescue.server.persistence.DatabaseAdapter getInstance();
 public <T> T execute(Function<EntityManager, T> operation);
 public <T> T create(T entity);
 public <T> T read(Class<T> entityClass, UUID id);
@@ -326,7 +326,7 @@ resource-local transaction. Operations can run concurrently.
 Use existing mapped entity classes:
 
 ```java
-DatabaseAdapter database = DatabaseAdapter.getInstance();
+com.foodrescue.server.persistence.DatabaseAdapter database = com.foodrescue.server.persistence.DatabaseAdapter.getInstance();
 Vehicle vehicle = database.create(new Vehicle(null, "Van", 200, false, "DEMO-001"));
 Vehicle found = database.read(Vehicle.class, vehicle.getId());
 List<Vehicle> vehicles = database.readAll(Vehicle.class);

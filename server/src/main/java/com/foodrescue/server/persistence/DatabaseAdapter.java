@@ -1,4 +1,5 @@
-import com.foodrescue.server.persistence.DatabaseConfiguration;
+package com.foodrescue.server.persistence;
+
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.EntityTransaction;
@@ -66,7 +67,7 @@ public final class DatabaseAdapter implements AutoCloseable {
         lifecycleLock.readLock().lock();
         try {
             if (closed) {
-                throw new IllegalStateException("DatabaseAdapter is closed.");
+                throw new IllegalStateException("com.foodrescue.server.persistence.DatabaseAdapter is closed.");
             }
             try (EntityManager entityManager = factory.createEntityManager()) {
                 EntityTransaction transaction = entityManager.getTransaction();
@@ -138,7 +139,7 @@ public final class DatabaseAdapter implements AutoCloseable {
     @Override
     public void close() {
         if (lifecycleLock.getReadHoldCount() != 0) {
-            throw new IllegalStateException("Do not close DatabaseAdapter inside an execute callback.");
+            throw new IllegalStateException("Do not close com.foodrescue.server.persistence.DatabaseAdapter inside an execute callback.");
         }
         lifecycleLock.writeLock().lock();
         try {
