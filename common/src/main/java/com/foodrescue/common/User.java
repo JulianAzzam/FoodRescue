@@ -1,21 +1,34 @@
 package com.foodrescue.common;
 
+import jakarta.persistence.*;
+
 import com.foodrescue.common.enums.AccountStatus;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.Duration;
 
+@Entity
+@Table(name = "users")
+@Inheritance(strategy = InheritanceType.JOINED)
 public abstract class User {
+    protected User() { }
+
+    @Id
+    @Column(columnDefinition = "binary(16)")
     private UUID id;
+    @Column(unique = true, nullable = false)
     private String email;
     private String passwordHash;
     private String name;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private String phoneNumber;
+    @Embedded
     private Address address;
+    @Enumerated(EnumType.STRING)
     private AccountStatus accountStatus;
 
     public User(UUID id, String email, String passwordHash, String name, LocalDateTime createdAt, LocalDateTime updatedAt, String phoneNumber, Address address, AccountStatus accountStatus) {
@@ -28,6 +41,13 @@ public abstract class User {
         this.phoneNumber = phoneNumber;
         this.address = address;
         this.accountStatus = accountStatus;
+    }
+
+    @PrePersist
+    protected void assignId() {
+        if (id == null) {
+            id = UUID.randomUUID();
+        }
     }
 
     public UUID getId() { return id; }

@@ -1,14 +1,24 @@
 package com.foodrescue.common;
 
+import jakarta.persistence.*;
+
 import com.foodrescue.common.enums.AccountStatus;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.Duration;
 
+@Entity
+@Table(name = "restaurants")
 public class Restaurant extends User {
+    protected Restaurant() { }
+
+    @Embedded
     private Location location;
+    @OneToOne(fetch = FetchType.LAZY, cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    @JoinColumn(name = "menu_id", unique = true)
     private Menu menu;
     private String code;
 

@@ -1,11 +1,20 @@
 package com.foodrescue.common;
 
+import jakarta.persistence.*;
+
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.Duration;
 
+@Entity
+@Table(name = "storages")
 public class Storage {
+    protected Storage() { }
+
+    @Id
+    @Column(columnDefinition = "binary(16)")
     private UUID id;
     private double capacityKg;
     private double currentLoadKg;
@@ -20,6 +29,13 @@ public class Storage {
         this.hasRefrigeration = hasRefrigeration;
         this.hasFreezer = hasFreezer;
         this.temperatureCelsius = temperatureCelsius;
+    }
+
+    @PrePersist
+    protected void assignId() {
+        if (id == null) {
+            id = UUID.randomUUID();
+        }
     }
 
     public UUID getId() { return id; }
