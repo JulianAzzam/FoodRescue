@@ -8,5 +8,8 @@ public enum RequestType {
     GET_DONATIONS,
     GET_INCIDENT,
     GET_SETTINGS,
-    GET_USERS
+    GET_USERS,
+    // DEV-08: handled by FoodRescueServer itself, because they need the client's connection
+    SUBSCRIBE_NOTIFICATIONS,
+    UNSUBSCRIBE_NOTIFICATIONS
 }
