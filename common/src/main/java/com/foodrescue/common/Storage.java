@@ -58,13 +58,24 @@ public class Storage {
     }
 
     public boolean canStore(Donation donation) {
-        if (donation == null || donation.getStorageRequirement() == null) return false;
+        return storageRestrictions(donation).isEmpty();
+    }
+
+    public List<String> storageRestrictions(Donation donation) {
+        if (donation == null || donation.getStorageRequirement() == null) {
+            return List.of("Missing storage requirement");
+        }
+        List<String> reasons = new ArrayList<>();
         double weight = donation.totalWeightKg();
-        if (!(weight > 0 && weight <= availableCapacityKg() + 1e-9)) return false;
-        return switch (donation.getStorageRequirement()) {
-            case AMBIENT -> true;
-            case REFRIGERATED -> hasRefrigeration;
-            case FROZEN -> hasFreezer;
-        };
+        double remaining = availableCapacityKg();
+        if (!(weight > 0 && remaining > 0 && weight <= remaining + 1e-9)) {
+            reasons.add("Insufficient storage capacity");
+        }
+        switch (donation.getStorageRequirement()) {
+            case REFRIGERATED -> { if (!hasRefrigeration) reasons.add("Refrigeration required"); }
+            case FROZEN -> { if (!hasFreezer) reasons.add("Freezer required"); }
+            case AMBIENT -> { }
+        }
+        return reasons;
     }
 }

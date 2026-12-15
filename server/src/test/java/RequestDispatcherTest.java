@@ -1,4 +1,6 @@
 import com.foodrescue.common.*;
+import com.foodrescue.common.communication.DonationSearch;
+import com.foodrescue.common.communication.DonationSummary;
 import com.foodrescue.common.communication.Request;
 import com.foodrescue.common.communication.RequestType;
 import com.foodrescue.common.communication.Response;
@@ -29,8 +31,8 @@ class RequestDispatcherTest {
                     @Override public Donation getDonation(UUID value) {
                         called.set("donation"); received.set(value); return null;
                     }
-                    @Override public List<Donation> getDonations() {
-                        called.set("donations"); return List.of();
+                    @Override public List<DonationSummary> discoverDonations(DonationSearch search) {
+                        called.set("donations"); received.set(search.organizationId()); return List.of();
                     }
                 },
                 new IncidentController() {
@@ -59,13 +61,19 @@ class RequestDispatcherTest {
             assertEquals(route.getValue(), called.get());
             assertEquals(id, received.get());
         }
-        for (var route : java.util.Map.of(
-                RequestType.GET_DONATIONS, "donations", RequestType.GET_USERS, "users").entrySet()) {
-            Response response = dispatcher.dispatch(new Request(route.getKey(), null));
-            assertTrue(response.isSuccess());
-            assertEquals(List.of(), response.getPayload());
-            assertEquals(route.getValue(), called.get());
-        }
+        Response users = dispatcher.dispatch(new Request(RequestType.GET_USERS, null));
+        assertTrue(users.isSuccess());
+        assertEquals(List.of(), users.getPayload());
+        assertEquals("users", called.get());
+
+        assertFalse(dispatcher.dispatch(new Request(RequestType.GET_DONATIONS, null)).isSuccess());
+        var search = new DonationSearch(id, DonationSearch.Mode.MATCHING);
+        received.set(null);
+        Response donations = dispatcher.dispatch(new Request(RequestType.GET_DONATIONS, search));
+        assertTrue(donations.isSuccess());
+        assertEquals(List.of(), donations.getPayload());
+        assertEquals("donations", called.get());
+        assertEquals(id, received.get());
     }
 
     @Test

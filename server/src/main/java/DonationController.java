@@ -1,5 +1,8 @@
 import com.foodrescue.common.*;
 import com.foodrescue.common.enums.AccountStatus;
+import com.foodrescue.common.communication.DonationSearch;
+import com.foodrescue.common.communication.DonationSummary;
+import jakarta.persistence.EntityManager;
 import com.foodrescue.server.persistence.DatabaseAdapter;
 import org.hibernate.Hibernate;
 
@@ -25,33 +28,35 @@ public class DonationController {
         if (draft == null || draft.getRestaurantId() == null || draft.getItems().isEmpty()) {
             throw new IllegalArgumentException("Restaurant and at least one menu item are required");
         }
-        return database.get().execute(em -> {
-            Restaurant owner = em.find(Restaurant.class, draft.getRestaurantId());
-            if (owner == null || owner.getAccountStatus() != AccountStatus.ACCEPTED) {
-                throw new IllegalArgumentException("Restaurant must be approved");
-            }
-            if (owner.getMenu() == null) {
-                throw new IllegalArgumentException("Restaurant has no registered menu");
-            }
-            var menu = new HashMap<UUID, MenuItem>();
-            for (MenuItem item : owner.getMenu().getItems()) menu.put(item.getId(), item);
+        return database.get().execute(em -> publish(em, draft));
+    }
 
-            Donation result = Donation.draft(owner.getId());
-            for (DonationItem selection : draft.getItems()) {
-                MenuItem source = menu.remove(selection.getSourceMenuItemId());
-                if (source == null) {
-                    throw new IllegalArgumentException("Duplicate item or item outside the restaurant menu");
-                }
-                result.addItem(DonationItem.fromMenuItem(source, selection.getQuantity(), selection.getWeightKg()));
+    static Donation publish(EntityManager em, Donation draft) {
+        Restaurant owner = em.find(Restaurant.class, draft.getRestaurantId());
+        if (owner == null || owner.getAccountStatus() != AccountStatus.ACCEPTED) {
+            throw new IllegalArgumentException("Restaurant must be approved");
+        }
+        if (owner.getMenu() == null) {
+            throw new IllegalArgumentException("Restaurant has no registered menu");
+        }
+        var menu = new HashMap<UUID, MenuItem>();
+        for (MenuItem item : owner.getMenu().getItems()) menu.put(item.getId(), item);
+
+        Donation result = Donation.draft(owner.getId());
+        for (DonationItem selection : draft.getItems()) {
+            MenuItem source = menu.remove(selection.getSourceMenuItemId());
+            if (source == null) {
+                throw new IllegalArgumentException("Duplicate item or item outside the restaurant menu");
             }
-            if (!Double.isFinite(result.totalWeightKg())) {
-                throw new IllegalArgumentException("Invalid total weight");
-            }
-            copyPublicationDetails(draft, result, owner);
-            owner.publishDonation(result);
-            em.persist(result);
-            return result;
-        });
+            result.addItem(DonationItem.fromMenuItem(source, selection.getQuantity(), selection.getWeightKg()));
+        }
+        if (!Double.isFinite(result.totalWeightKg())) {
+            throw new IllegalArgumentException("Invalid total weight");
+        }
+        copyPublicationDetails(draft, result, owner);
+        owner.publishDonation(result);
+        em.persist(result);
+        return result;
     }
 
     private static void copyPublicationDetails(Donation draft, Donation result, Restaurant owner) {
@@ -115,7 +120,16 @@ public class DonationController {
         });
     }
 
-    public List<Donation> getDonations() { throw new UnsupportedOperationException(); }
+    /** Internal available inventory. Organization-facing searches must supply an approved account. */
+    public List<Donation> getDonations() {
+        return database.get().execute(em -> DonationDiscovery.available(em, LocalDateTime.now()));
+    }
+
+    public List<DonationSummary> discoverDonations(DonationSearch search) {
+        if (search == null) throw new IllegalArgumentException("Search is required");
+        return database.get().execute(em -> DonationDiscovery.search(em, search, LocalDateTime.now()));
+    }
+
     public Donation updateDonation(UUID donationId, Donation donation) { throw new UnsupportedOperationException(); }
     public void cancelDonation(UUID donationId) { throw new UnsupportedOperationException(); }
     public Donation claimDonation(UUID donationId, UUID organizationId) { throw new UnsupportedOperationException(); }

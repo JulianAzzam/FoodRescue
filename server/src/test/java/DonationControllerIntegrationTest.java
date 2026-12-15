@@ -1,4 +1,8 @@
 import com.foodrescue.common.*;
+import com.foodrescue.common.communication.DonationSearch;
+import com.foodrescue.common.communication.DonationSearch.Mode;
+import com.foodrescue.common.communication.DonationSearch.Sort;
+import com.foodrescue.common.communication.DonationSummary;
 import com.foodrescue.common.enums.AccountStatus;
 import com.foodrescue.common.enums.DonationStatus;
 import com.foodrescue.common.enums.StorageRequirement;
@@ -50,6 +54,11 @@ class DonationControllerIntegrationTest {
 
     @BeforeEach
     void prepareDraft() {
+        database.execute(em -> {
+            em.createQuery("delete from DonationItem").executeUpdate();
+            em.createQuery("delete from Donation").executeUpdate();
+            return null;
+        });
         owner = restaurant(AccountStatus.ACCEPTED);
         itemId = owner.getMenu().getItems().getFirst().getId();
         draft = Donation.draft(owner.getId());
@@ -164,6 +173,128 @@ class DonationControllerIntegrationTest {
         draft.setPackaging("Box");
         draft.setPickupLocation(new Location(Double.NaN, 0, null, null));
         assertRejected();
+    }
+
+    private Organization organization(AccountStatus status, OrganizationPreferences preferences, Storage storage) {
+        return database.create(new Organization(null, UUID.randomUUID() + "@example.org", null, "Charity",
+                now, now, null, null, status, new Location(32.8, 35, null, "Centre"), storage,
+                preferences, null, new java.util.ArrayList<>()));
+    }
+
+    private UUID approved() {
+        return organization(AccountStatus.ACCEPTED, new OrganizationPreferences(null, null, false, false, 5, null),
+                new Storage(null, 20, 1, true, true, 4)).getId();
+    }
+
+    @Test
+    void discoveryRequiresApprovedOrganization() {
+        UUID blocked = organization(AccountStatus.BLOCKED, null, null).getId();
+        for (UUID id : List.of(blocked, owner.getId(), UUID.randomUUID())) {
+            assertThrows(IllegalArgumentException.class, () -> controller.discoverDonations(new DonationSearch(id, Mode.ALL)));
+        }
+    }
+
+    @Test
+    void missingOrganizationSettingsCannotSilentlyPass() {
+        UUID org = organization(AccountStatus.ACCEPTED, null, null).getId();
+        controller.createDonation(draft);
+        var row = controller.discoverDonations(new DonationSearch(org, Mode.ALL)).getFirst();
+        assertFalse(row.eligible());
+        assertEquals(2, row.restrictions().size());
+    }
+
+    @Test
+    void allModeExplainsRestrictionsAndMatchingModeOmitsThem() {
+        UUID org = organization(AccountStatus.ACCEPTED,
+                new OrganizationPreferences(List.of("Fruit"), List.of(" wheat "), false, true, 1, null),
+                new Storage(null, 1, 0, false, false, 20)).getId();
+        draft.setStorageRequirement(StorageRequirement.FROZEN);
+        controller.createDonation(draft);
+        var row = controller.discoverDonations(new DonationSearch(org, Mode.ALL)).getFirst();
+        assertFalse(row.eligible());
+        assertTrue(row.restrictions().containsAll(List.of("Halal requirement unmet", "Excluded allergen: Wheat",
+                "Freezer required", "Insufficient storage capacity")));
+        assertTrue(row.preferenceMismatches().contains("No preferred food category"));
+        assertTrue(controller.discoverDonations(new DonationSearch(org, Mode.MATCHING)).isEmpty());
+    }
+
+    @Test
+    void distanceMismatchAloneDoesNotBlockEligibility() {
+        UUID org = approved();
+        draft.setPickupLocation(new Location(33.8, 35, null, "Far"));
+        controller.createDonation(draft);
+        var row = controller.discoverDonations(new DonationSearch(org, Mode.ALL)).getFirst();
+        assertTrue(row.eligible());
+        assertFalse(row.matches());
+        assertEquals(111.195, row.distanceKm(), 0.01);
+        assertTrue(controller.discoverDonations(new DonationSearch(org, Mode.MATCHING)).isEmpty());
+    }
+
+    @Test
+    void inactiveExpiredAndAssignedDonationsAreHiddenInBothModes() {
+        UUID org = approved();
+        for (DonationStatus status : DonationStatus.values()) {
+            if (status == DonationStatus.AVAILABLE) continue;
+            UUID id = controller.createDonation(draft).getId();
+            database.execute(em -> { em.find(Donation.class, id).setStatus(status); return null; });
+        }
+        UUID late = controller.createDonation(draft).getId();
+        UUID expired = controller.createDonation(draft).getId();
+        UUID assigned = controller.createDonation(draft).getId();
+        database.execute(em -> {
+            em.find(Donation.class, late).setLatestPickupAt(now.minusMinutes(1));
+            em.find(Donation.class, expired).setExpiresAt(now.minusMinutes(1));
+            em.find(Donation.class, assigned).setOrganizationId(org);
+            return null;
+        });
+        UUID visible = controller.createDonation(draft).getId();
+        for (Mode mode : Mode.values()) {
+            var rows = controller.discoverDonations(new DonationSearch(org, mode));
+            assertEquals(List.of(visible), rows.stream().map(DonationSummary::donationId).toList());
+        }
+    }
+
+    @Test
+    void filtersAreInclusiveAndSortUsesTotalUnits() {
+        UUID org = approved();
+        UUID first = controller.createDonation(draft).getId();
+        draft.getItems().getFirst().setQuantity(7);
+        draft.setLatestPickupAt(now.plusHours(1));
+        draft.setPickupLocation(new Location(33, 35, null, "Far"));
+        UUID second = controller.createDonation(draft).getId();
+        var filter = new DonationSearch(org, Mode.ALL, " bakery ", 0.0, 3L, 3L,
+                now.plusHours(2), now.plusHours(2), Sort.CATEGORY, false);
+        assertEquals(List.of(first), controller.discoverDonations(filter).stream().map(DonationSummary::donationId).toList());
+        assertEquals(second, controller.discoverDonations(new DonationSearch(org, Mode.ALL)).getFirst().donationId());
+        for (Sort sort : List.of(Sort.DISTANCE, Sort.QUANTITY)) {
+            for (boolean desc : List.of(true, false)) {
+                var query = new DonationSearch(org, Mode.ALL, null, null, null, null, null, null, sort, desc);
+                assertEquals(desc ? second : first, controller.discoverDonations(query).getFirst().donationId());
+            }
+        }
+    }
+
+    @Test
+    void categoryFilterAndSortAreCaseInsensitive() {
+        UUID org = approved();
+        UUID bread = controller.createDonation(draft).getId();
+        database.execute(em -> { em.find(MenuItem.class, itemId).setCategory("apples"); return null; });
+        UUID fruit = controller.createDonation(draft).getId();
+        var query = new DonationSearch(org, Mode.MATCHING, null, null, null, null, null, null, Sort.CATEGORY, false);
+        assertEquals(List.of(fruit, bread), controller.discoverDonations(query).stream().map(DonationSummary::donationId).toList());
+        var filter = new DonationSearch(org, Mode.ALL, "APPLES", null, null, null, null, null, Sort.CATEGORY, true);
+        assertEquals(List.of(fruit), controller.discoverDonations(filter).stream().map(DonationSummary::donationId).toList());
+    }
+
+    @Test
+    void invalidSearchRangesAreRejected() {
+        UUID id = UUID.randomUUID();
+        assertThrows(IllegalArgumentException.class, () -> new DonationSearch(id, Mode.ALL, null,
+                Double.NaN, null, null, null, null, Sort.DISTANCE, false));
+        assertThrows(IllegalArgumentException.class, () -> new DonationSearch(id, Mode.ALL, null,
+                null, 3L, 2L, null, null, Sort.QUANTITY, false));
+        assertThrows(IllegalArgumentException.class, () -> new DonationSearch(id, Mode.ALL, null,
+                null, null, null, now, now.minusDays(1), Sort.LATEST_PICKUP, false));
     }
 
     @Test
