@@ -17,6 +17,12 @@ import java.time.Duration;
 public class Donation {
     protected Donation() { }
 
+    public static Donation draft(UUID restaurantId) {
+        Donation draft = new Donation();
+        draft.restaurantId = restaurantId;
+        return draft;
+    }
+
     @Id
     @Column(columnDefinition = "binary(16)")
     private UUID id;

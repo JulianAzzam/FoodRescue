@@ -45,7 +45,7 @@ public class Location {
         return 2 * 6371.0088 * Math.asin(Math.sqrt(Math.min(1, a)));
     }
 
-    private boolean hasValidCoordinates() {
+    public boolean hasValidCoordinates() {
         return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
     }
 }
