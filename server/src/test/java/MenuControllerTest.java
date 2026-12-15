@@ -1,4 +1,6 @@
 import com.foodrescue.common.MenuItem;
+import com.foodrescue.server.persistence.DatabaseAdapter;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -9,17 +11,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MenuControllerTest {
 
+    private DatabaseAdapter database;
     private MenuController controller;
     private UUID restaurantId;
 
-    // Runs before EVERY test, so each test starts with a fresh, empty controller
+    // Runs before EVERY test: a fresh, empty test database with one restaurant in it
     @BeforeEach
     void setUp() {
-        controller = new MenuController(new InMemoryMenuRepository());
-        restaurantId = UUID.randomUUID();
+        database = MenuTestDatabase.open();
+        controller = new MenuController(database);
+        restaurantId = MenuTestDatabase.addRestaurant(database);
     }
 
-    // Helper: build a simple menu item with jus            t a name
+    @AfterEach
+    void tearDown() {
+        database.close();
+    }
+
+    // Helper: build a simple menu item with just a name
     private MenuItem item(String name) {
         return new MenuItem(null, name, false, true, new ArrayList<>(), new ArrayList<>(), "Main");
     }
@@ -69,7 +78,8 @@ class MenuControllerTest {
     @Test
     void twoRestaurantsCanHaveTheSameItemName() {
         controller.addMenuItem(restaurantId, item("Shawarma"));
-        assertDoesNotThrow(() -> controller.addMenuItem(UUID.randomUUID(), item("Shawarma")));
+        UUID otherRestaurant = MenuTestDatabase.addRestaurant(database);
+        assertDoesNotThrow(() -> controller.addMenuItem(otherRestaurant, item("Shawarma")));
     }
 
     // ---------- getMenuItem ----------
@@ -77,7 +87,9 @@ class MenuControllerTest {
     @Test
     void getMenuItemFindsAddedItem() {
         MenuItem added = controller.addMenuItem(restaurantId, item("Falafel"));
-        assertSame(added, controller.getMenuItem(added.getId()));
+        MenuItem found = controller.getMenuItem(added.getId());   // a fresh copy from the database
+        assertEquals(added.getId(), found.getId());
+        assertEquals("Falafel", found.getName());
     }
 
     @Test
@@ -128,7 +140,7 @@ class MenuControllerTest {
     void restaurantCannotUpdateAnotherRestaurantsItem() {
         MenuItem added = controller.addMenuItem(restaurantId, item("Shawarma"));
         assertThrows(IllegalArgumentException.class,
-                () -> controller.updateMenuItem(UUID.randomUUID(), added.getId(), item("Hacked")));
+                () -> controller.updateMenuItem(MenuTestDatabase.addRestaurant(database), added.getId(), item("Hacked")));
     }
 
     // ---------- removeMenuItem ----------

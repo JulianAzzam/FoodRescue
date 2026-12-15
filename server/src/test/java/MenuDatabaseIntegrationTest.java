@@ -1,20 +1,15 @@
 import com.foodrescue.common.Menu;
 import com.foodrescue.common.MenuItem;
 import com.foodrescue.common.Restaurant;
-import com.foodrescue.common.enums.AccountStatus;
+import com.foodrescue.server.persistence.DatabaseAdapter;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
-import jakarta.persistence.EntityTransaction;
-import jakarta.persistence.Persistence;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -22,41 +17,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * DEV-05 against a real database (H2 in memory, the same mappings as MySQL).
- * Uses its own EntityManagerFactory, so it does not touch the shared DatabaseAdapter singleton.
+ * MenuController talks to the DatabaseAdapter directly; the test gives it a private adapter.
  */
 @Timeout(60)
 class MenuDatabaseIntegrationTest {
-    private EntityManagerFactory factory;
+    private DatabaseAdapter database;
     private MenuController controller;
     private UUID restaurantId;
 
     @BeforeEach
     void setUp() {
-        factory = Persistence.createEntityManagerFactory("foodrescue", Map.of(
-                "jakarta.persistence.jdbc.driver", "org.h2.Driver",
-                "jakarta.persistence.jdbc.url",
-                "jdbc:h2:mem:foodrescue_menu_" + UUID.randomUUID() + ";NON_KEYWORDS=VALUE",
-                "jakarta.persistence.jdbc.user", "sa",
-                "jakarta.persistence.jdbc.password", "",
-                "hibernate.dialect", "org.hibernate.dialect.H2Dialect",
-                "hibernate.hbm2ddl.auto", "create-drop"));
-        controller = new MenuController(new DatabaseMenuRepository(new DatabaseMenuRepository.Transactions() {
-            @Override
-            public <T> T run(Function<EntityManager, T> work) {
-                return inTransaction(work);
-            }
-        }));
-        restaurantId = UUID.randomUUID();
-        inTransaction(em -> {
-            em.persist(new Restaurant(restaurantId, restaurantId + "@test.com", "hash", "Restaurant",
-                    LocalDateTime.now(), LocalDateTime.now(), "0500000000", null, AccountStatus.ACCEPTED, null, null));
-            return null;
-        });
+        database = MenuTestDatabase.open();
+        controller = new MenuController(database);
+        restaurantId = MenuTestDatabase.addRestaurant(database);
     }
 
     @AfterEach
     void tearDown() {
-        factory.close();
+        database.close();
     }
 
     @Test
@@ -118,12 +96,7 @@ class MenuDatabaseIntegrationTest {
 
     @Test
     void anotherRestaurantCannotChangeThisMenu() {
-        UUID otherRestaurant = UUID.randomUUID();
-        inTransaction(em -> {
-            em.persist(new Restaurant(otherRestaurant, otherRestaurant + "@test.com", "hash", "Other",
-                    LocalDateTime.now(), LocalDateTime.now(), "0500000001", null, AccountStatus.ACCEPTED, null, null));
-            return null;
-        });
+        UUID otherRestaurant = MenuTestDatabase.addRestaurant(database);
         MenuItem added = controller.addMenuItem(restaurantId, item("Shawarma", List.of(), List.of()));
 
         assertThrows(IllegalArgumentException.class,
@@ -140,21 +113,9 @@ class MenuDatabaseIntegrationTest {
 
     // ---------- helpers ----------
 
+    /** Looks at the database directly, outside the controller. */
     private <T> T inTransaction(Function<EntityManager, T> work) {
-        try (EntityManager em = factory.createEntityManager()) {
-            EntityTransaction transaction = em.getTransaction();
-            transaction.begin();
-            try {
-                T result = work.apply(em);
-                transaction.commit();
-                return result;
-            } catch (RuntimeException failure) {
-                if (transaction.isActive()) {
-                    transaction.rollback();
-                }
-                throw failure;
-            }
-        }
+        return database.execute(work);
     }
 
     private static MenuItem item(String name, List<String> allergens, List<String> ingredients) {
