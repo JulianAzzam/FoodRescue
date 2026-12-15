@@ -29,7 +29,10 @@ class RequestDispatcherTest {
                 },
                 new DonationController() {
                     @Override public Donation getDonation(UUID value) {
-                        called.set("donation"); received.set(value); return null;
+                        called.set("donation"); received.set(value);
+                        Donation donation = Donation.draft(UUID.randomUUID());
+                        donation.setId(value);
+                        return donation;
                     }
                     @Override public List<DonationSummary> discoverDonations(DonationSearch search) {
                         called.set("donations"); received.set(search.organizationId()); return List.of();

@@ -1,3 +1,4 @@
+import com.foodrescue.common.communication.CreateDonationRequest;
 import com.foodrescue.common.communication.DonationSearch;
 import com.foodrescue.common.communication.Request;
 import com.foodrescue.common.communication.Response;
@@ -42,7 +43,14 @@ public class RequestDispatcher {
                 }
                 case GET_MENU -> menus.getMenu(requireId(request));
                 case GET_MENU_ITEM -> menus.getMenuItem(requireId(request));
-                case GET_DONATION -> donations.getDonation(requireId(request));
+                case GET_DONATION_MENU -> donations.getDonationMenu(requireId(request));
+                case CREATE_DONATION -> {
+                    if (!(request.getPayload() instanceof CreateDonationRequest input)) {
+                        throw new IllegalArgumentException("Donation request required");
+                    }
+                    yield DonationMapper.details(donations.createDonation(DonationMapper.draft(input)));
+                }
+                case GET_DONATION -> DonationMapper.details(donations.getDonation(requireId(request)));
                 case GET_DONATIONS -> {
                     if (!(request.getPayload() instanceof DonationSearch search)) {
                         throw new IllegalArgumentException("Organization search required");

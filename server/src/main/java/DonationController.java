@@ -1,5 +1,6 @@
 import com.foodrescue.common.*;
 import com.foodrescue.common.enums.AccountStatus;
+import com.foodrescue.common.communication.DonationMenuItem;
 import com.foodrescue.common.communication.DonationSearch;
 import com.foodrescue.common.communication.DonationSummary;
 import jakarta.persistence.EntityManager;
@@ -31,14 +32,25 @@ public class DonationController {
         return database.get().execute(em -> publish(em, draft));
     }
 
-    static Donation publish(EntityManager em, Donation draft) {
-        Restaurant owner = em.find(Restaurant.class, draft.getRestaurantId());
+    public List<DonationMenuItem> getDonationMenu(UUID restaurantId) {
+        return database.get().execute(em -> approvedMenu(em, restaurantId).getMenu().getItems()
+                .stream().map(DonationMapper::menuItem).toList());
+    }
+
+    private static Restaurant approvedMenu(EntityManager em, UUID restaurantId) {
+        if (restaurantId == null) throw new IllegalArgumentException("Restaurant ID is required");
+        Restaurant owner = em.find(Restaurant.class, restaurantId);
         if (owner == null || owner.getAccountStatus() != AccountStatus.ACCEPTED) {
             throw new IllegalArgumentException("Restaurant must be approved");
         }
         if (owner.getMenu() == null) {
             throw new IllegalArgumentException("Restaurant has no registered menu");
         }
+        return owner;
+    }
+
+    static Donation publish(EntityManager em, Donation draft) {
+        Restaurant owner = approvedMenu(em, draft.getRestaurantId());
         var menu = new HashMap<UUID, MenuItem>();
         for (MenuItem item : owner.getMenu().getItems()) menu.put(item.getId(), item);
 

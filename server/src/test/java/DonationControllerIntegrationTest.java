@@ -1,4 +1,13 @@
+import com.foodrescue.client.DonationClient;
+import com.foodrescue.client.FoodRescueClient;
 import com.foodrescue.common.*;
+import com.foodrescue.common.communication.CreateDonationRequest;
+import com.foodrescue.common.communication.PickupLocation;
+import com.foodrescue.common.communication.Request;
+import com.foodrescue.common.communication.RequestType;
+import com.foodrescue.common.enums.AssignmentMode;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import com.foodrescue.common.communication.DonationSearch;
 import com.foodrescue.common.communication.DonationSearch.Mode;
 import com.foodrescue.common.communication.DonationSearch.Sort;
@@ -112,6 +121,91 @@ class DonationControllerIntegrationTest {
         assertEquals("Bakery", item.getCategory());
         assertEquals(List.of("Wheat"), item.getAllergens());
         assertEquals(List.of("Flour"), item.getIngredients());
+    }
+
+    private FoodRescueServer startServer() throws Exception {
+        var dispatcher = new RequestDispatcher(new MenuController(), controller, new IncidentController(),
+                new SettingsController(), new AdminController());
+        var server = new FoodRescueServer("127.0.0.1", 0, dispatcher);
+        server.listen();
+        return server;
+    }
+
+    private CreateDonationRequest publication(UUID menuItem, int quantity, PickupLocation pickup) {
+        return new CreateDonationRequest(owner.getId(),
+                List.of(new CreateDonationRequest.Selection(menuItem, quantity, 0.5)), pickup,
+                AssignmentMode.OPEN_VOLUNTEER, now.minusHours(1), now, now.plusHours(2), now.plusHours(5),
+                Duration.ofMinutes(30), StorageRequirement.AMBIENT, "Sealed", "Fresh", "Box",
+                "Kept sealed", true, false);
+    }
+
+    @Test
+    @Timeout(30)
+    void restaurantPublishesAndAnotherClientDiscoversAndReadsSnapshot() throws Exception {
+        UUID organization = approved();
+        try (var server = startServer();
+             var restaurant = new FoodRescueClient("127.0.0.1", server.getPort());
+             var charity = new FoodRescueClient("127.0.0.1", server.getPort())) {
+            restaurant.connect();
+            charity.connect();
+            var publisher = new DonationClient(restaurant);
+            var reader = new DonationClient(charity);
+            var option = publisher.menu(owner.getId()).get(5, TimeUnit.SECONDS).getFirst();
+            assertEquals(itemId, option.menuItemId());
+            assertEquals(List.of("Wheat"), option.allergens());
+            var query = new DonationSearch(organization, Mode.MATCHING);
+            assertTrue(reader.discover(query).get(5, TimeUnit.SECONDS).isEmpty());
+
+            var pickup = new PickupLocation(32.8, 35, "Side door", "1 Main", "Haifa", null, null, "Israel");
+            var saved = publisher.create(publication(option.menuItemId(), 3, pickup)).get(5, TimeUnit.SECONDS);
+            assertEquals(DonationStatus.AVAILABLE, saved.status());
+            assertEquals(owner.getId(), saved.restaurantId());
+            assertEquals(1.5, saved.totalWeightKg());
+            for (Mode mode : Mode.values()) {
+                var rows = reader.discover(new DonationSearch(organization, mode)).get(5, TimeUnit.SECONDS);
+                assertEquals(1, rows.size());
+                assertEquals(saved.donationId(), rows.getFirst().donationId());
+                assertTrue(rows.getFirst().matches());
+            }
+            var details = reader.details(saved.donationId()).get(5, TimeUnit.SECONDS);
+            assertEquals(saved.items(), details.items());
+            assertEquals(option, details.items().getFirst().food());
+            assertEquals(pickup, details.pickup());
+            assertEquals(Duration.ofMinutes(30), details.maxDeliveryDuration());
+            assertEquals(AssignmentMode.OPEN_VOLUNTEER, details.assignmentMode());
+            assertEquals("Kept sealed", details.handlingDeclaration());
+            assertTrue(details.bringContainers());
+            assertFalse(details.returnContainers());
+        }
+    }
+
+    @Test
+    @Timeout(30)
+    void badMessagesAreCorrelatedAndDoNotBreakTheSocketOrPersistData() throws Exception {
+        UUID blocked = restaurant(AccountStatus.BLOCKED).getId();
+        try (var server = startServer(); var client = new FoodRescueClient("127.0.0.1", server.getPort())) {
+            client.connect();
+            for (var request : List.of(
+                    new Request(RequestType.CREATE_DONATION, "wrong type"),
+                    new Request(RequestType.CREATE_DONATION, publication(itemId, 0, null)),
+                    new Request(RequestType.CREATE_DONATION, publication(UUID.randomUUID(), 1, null)),
+                    new Request(RequestType.GET_DONATION, UUID.randomUUID()),
+                    new Request(RequestType.GET_DONATIONS, new DonationSearch(owner.getId(), Mode.ALL)),
+                    new Request(RequestType.GET_DONATION_MENU, blocked))) {
+                var response = client.send(request).get(5, TimeUnit.SECONDS);
+                assertEquals(request.getRequestId(), response.getRequestId());
+                assertFalse(response.isSuccess());
+                assertNull(response.getPayload());
+                assertEquals("Invalid request payload.", response.getError());
+            }
+            var api = new DonationClient(client);
+            assertThrows(ExecutionException.class, () -> api.details(UUID.randomUUID()).get(5, TimeUnit.SECONDS));
+            assertTrue(database.readAll(Donation.class).isEmpty());
+            assertTrue(database.readAll(DonationItem.class).isEmpty());
+            var saved = api.create(publication(itemId, 1, null)).get(5, TimeUnit.SECONDS);
+            assertEquals("Cafe", saved.pickup().label());
+            assertEquals(1, database.readAll(Donation.class).size());
+        }
     }
 
     private void assertRejected() {
