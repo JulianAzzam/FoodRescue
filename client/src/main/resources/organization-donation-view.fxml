@@ -1,3 +1,39 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<?import javafx.scene.layout.VBox?>
-<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.foodrescue.client.views.OrganizationDonationView" />
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" styleClass="donations" stylesheets="@donations.css"
+      fx:controller="com.foodrescue.client.views.OrganizationDonationView">
+    <VBox styleClass="banner">
+        <Label styleClass="eyebrow" text="FOODRESCUE    /    ORGANIZATION"/>
+        <Label styleClass="title" text="Available donations"/>
+    </VBox>
+    <VBox styleClass="body" VBox.vgrow="ALWAYS">
+        <VBox styleClass="card" fx:id="filters">
+            <HBox spacing="10" alignment="CENTER_LEFT">
+                <ComboBox fx:id="mode" prefWidth="200"/>
+                <Label text="Sort by"/>
+                <ComboBox fx:id="sort" prefWidth="166"/>
+                <CheckBox fx:id="descending" text="Descending"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button text="Reset" onAction="#reset"/>
+                <Button fx:id="search" text="Apply / Refresh" styleClass="primary" onAction="#refresh"/>
+            </HBox>
+            <FlowPane hgap="10" vgap="8">
+                <TextField fx:id="category" promptText="Food category" prefWidth="144"/>
+                <TextField fx:id="distance" promptText="Max km" prefWidth="90"/>
+                <TextField fx:id="min" promptText="Min units" prefWidth="92"/>
+                <TextField fx:id="max" promptText="Max units" prefWidth="92"/>
+                <TextField fx:id="from" promptText="Deadline from" prefWidth="165"/>
+                <TextField fx:id="until" promptText="Deadline to" prefWidth="165"/>
+            </FlowPane>
+            <Label text="Optional filters   •   Pickup deadlines use YYYY-MM-DD HH:mm   •   Select a row for food details." styleClass="hint"/>
+        </VBox>
+        <Label fx:id="status" wrapText="true"/>
+        <HBox spacing="14" VBox.vgrow="ALWAYS">
+            <TableView fx:id="results" HBox.hgrow="ALWAYS" minWidth="510" prefWidth="660"/>
+            <ScrollPane fitToWidth="true" minWidth="246" prefWidth="310" maxWidth="340">
+                <VBox fx:id="details" styleClass="card"/>
+            </ScrollPane>
+        </HBox>
+    </VBox>
+</VBox>

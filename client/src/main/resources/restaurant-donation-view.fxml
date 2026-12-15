@@ -1,3 +1,67 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<?import javafx.scene.layout.VBox?>
-<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.foodrescue.client.views.RestaurantDonationView" />
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" styleClass="donations" stylesheets="@donations.css"
+      fx:controller="com.foodrescue.client.views.RestaurantDonationView">
+    <VBox styleClass="banner">
+        <Label styleClass="eyebrow" text="FOODRESCUE    /    RESTAURANT"/>
+        <Label styleClass="title" text="Publish a donation"/>
+    </VBox>
+    <ScrollPane fitToWidth="true" VBox.vgrow="ALWAYS">
+        <VBox fx:id="form" styleClass="body">
+            <VBox styleClass="card">
+                <HBox alignment="CENTER_LEFT" spacing="12">
+                    <Label styleClass="section" text="Menu items"/>
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Label fx:id="total" styleClass="good"/>
+                    <Button fx:id="reload" text="Reload menu" onAction="#loadMenu"/>
+                </HBox>
+                <Label styleClass="hint" text="Select each dish you want to donate. Enter the number of portions and the weight of one portion."/>
+                <HBox spacing="12">
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Label text="Quantity" prefWidth="114" styleClass="hint"/>
+                    <Label text="Kg per unit" prefWidth="114" styleClass="hint"/>
+                </HBox>
+                <VBox fx:id="menuRows" spacing="10"/>
+            </VBox>
+            <VBox styleClass="card">
+                <Label styleClass="section" text="Pickup and delivery"/>
+                <Label styleClass="hint" wrapText="true" text="Use local time in YYYY-MM-DD HH:mm format. Pickup defaults to your registered restaurant location."/>
+                <TilePane prefColumns="3" hgap="14" vgap="10" prefTileWidth="246">
+                    <VBox spacing="4"><Label text="Prepared at (optional)"/><TextField fx:id="prepared" promptText="YYYY-MM-DD HH:mm"/></VBox>
+                    <VBox spacing="4"><Label text="Earliest pickup (optional)"/><TextField fx:id="earliest" promptText="YYYY-MM-DD HH:mm"/></VBox>
+                    <VBox spacing="4"><Label text="Latest pickup"/><TextField fx:id="latest" promptText="YYYY-MM-DD HH:mm"/></VBox>
+                    <VBox spacing="4"><Label text="Consume by"/><TextField fx:id="expiry" promptText="YYYY-MM-DD HH:mm"/></VBox>
+                    <VBox spacing="4"><Label text="Max. delivery time (minutes)"/><TextField fx:id="minutes" promptText="e.g. 30"/></VBox>
+                    <VBox spacing="4"><Label text="Delivery arrangement"/><ComboBox fx:id="assignment" maxWidth="Infinity"/></VBox>
+                </TilePane>
+                <CheckBox fx:id="custom" text="Use a different pickup point"/>
+                <HBox fx:id="coordinates" spacing="10" visible="${custom.selected}" managed="${custom.selected}">
+                    <TextField fx:id="place" promptText="Pickup address or landmark" HBox.hgrow="ALWAYS"/>
+                    <TextField fx:id="latitude" promptText="Latitude" prefWidth="130"/>
+                    <TextField fx:id="longitude" promptText="Longitude" prefWidth="130"/>
+                </HBox>
+            </VBox>
+            <VBox styleClass="card">
+                <Label styleClass="section" text="Food and storage"/>
+                <TilePane prefColumns="3" hgap="14" vgap="10" prefTileWidth="246">
+                    <VBox spacing="4"><Label text="Food condition"/><TextField fx:id="condition" promptText="e.g. Sealed portions"/></VBox>
+                    <VBox spacing="4"><Label text="Freshness"/><TextField fx:id="freshness" promptText="e.g. Prepared today"/></VBox>
+                    <VBox spacing="4"><Label text="Storage required"/><ComboBox fx:id="storage" promptText="Select storage" maxWidth="Infinity"/></VBox>
+                </TilePane>
+                <Label text="Packaging"/>
+                <TextField fx:id="packaging" promptText="Describe the containers and packaging"/>
+                <Label text="Handling declaration"/>
+                <TextField fx:id="handling" promptText="How was the food handled and stored before publication?"/>
+                <FlowPane hgap="22" vgap="6">
+                    <CheckBox fx:id="bring" text="Volunteer must bring containers"/>
+                    <CheckBox fx:id="returns" text="Containers must be returned"/>
+                </FlowPane>
+            </VBox>
+        </VBox>
+    </ScrollPane>
+    <HBox styleClass="footer" spacing="16" alignment="CENTER_LEFT">
+        <Label fx:id="status" wrapText="true" maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+        <Button fx:id="publish" text="Publish donation" styleClass="primary" onAction="#handleCreateDonation" disable="true"/>
+    </HBox>
+</VBox>
