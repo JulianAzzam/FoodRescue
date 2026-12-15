@@ -33,16 +33,37 @@ public class DonationItem extends FoodItem {
     }
 
     private int quantity;
+    /** Weight of one unit, in kilograms. */
     private double weightKg;
+    private String category;
+
+    /** Capture the menu details so later menu edits do not change published food. */
+    public static DonationItem fromMenuItem(MenuItem source, int quantity, double unitWeightKg) {
+        DonationItem item = new DonationItem(UUID.randomUUID(), source.getName(), source.isKosher(),
+                source.isHalal(), source.getAllergens(), source.getIngredients(), quantity, unitWeightKg);
+        item.category = source.getCategory();
+        return item;
+    }
+
+    public String getCategory() { return category; }
+    public void setCategory(String category) { this.category = category; }
 
     public DonationItem(UUID id, String name, boolean kosher, boolean halal, List<String> allergens, List<String> ingredients, int quantity, double weightKg) {
         super(id, name, kosher, halal, allergens, ingredients);
-        this.quantity = quantity;
-        this.weightKg = weightKg;
+        setQuantity(quantity);
+        setWeightKg(weightKg);
     }
 
     public int getQuantity() { return quantity; }
-    public void setQuantity(int quantity) { this.quantity = quantity; }
+    public void setQuantity(int quantity) {
+        if (quantity <= 0) throw new IllegalArgumentException("Quantity must be positive");
+        this.quantity = quantity;
+    }
     public double getWeightKg() { return weightKg; }
-    public void setWeightKg(double weightKg) { this.weightKg = weightKg; }
+    public void setWeightKg(double weightKg) {
+        if (!Double.isFinite(weightKg) || weightKg <= 0) {
+            throw new IllegalArgumentException("Unit weight must be finite and positive");
+        }
+        this.weightKg = weightKg;
+    }
 }

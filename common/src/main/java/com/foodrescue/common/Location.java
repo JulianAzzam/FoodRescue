@@ -33,5 +33,19 @@ public class Location {
     public void setAddress(Address address) { this.address = address; }
     public String getLabel() { return label; }
     public void setLabel(String label) { this.label = label; }
-    public double distanceTo(Location other) { throw new UnsupportedOperationException("Not implemented"); }
+    /** Great-circle distance in kilometres using the haversine formula. */
+    public double distanceTo(Location other) {
+        if (other == null || !hasValidCoordinates() || !other.hasValidCoordinates()) {
+            throw new IllegalArgumentException("Both locations need valid coordinates");
+        }
+        double lat = Math.sin(Math.toRadians(other.latitude - latitude) / 2);
+        double lon = Math.sin(Math.toRadians(other.longitude - longitude) / 2);
+        double a = lat * lat + Math.cos(Math.toRadians(latitude))
+                * Math.cos(Math.toRadians(other.latitude)) * lon * lon;
+        return 2 * 6371.0088 * Math.asin(Math.sqrt(Math.min(1, a)));
+    }
+
+    private boolean hasValidCoordinates() {
+        return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+    }
 }

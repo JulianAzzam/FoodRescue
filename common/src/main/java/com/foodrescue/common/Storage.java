@@ -50,6 +50,21 @@ public class Storage {
     public void setHasFreezer(boolean hasFreezer) { this.hasFreezer = hasFreezer; }
     public double getTemperatureCelsius() { return temperatureCelsius; }
     public void setTemperatureCelsius(double temperatureCelsius) { this.temperatureCelsius = temperatureCelsius; }
-    public double availableCapacityKg() { throw new UnsupportedOperationException("Not implemented"); }
-    public boolean canStore(Donation donation) { throw new UnsupportedOperationException("Not implemented"); }
+    public double availableCapacityKg() {
+        if (!Double.isFinite(capacityKg) || !Double.isFinite(currentLoadKg) || currentLoadKg < 0) {
+            return 0;
+        }
+        return Math.max(0, capacityKg - currentLoadKg);
+    }
+
+    public boolean canStore(Donation donation) {
+        if (donation == null || donation.getStorageRequirement() == null) return false;
+        double weight = donation.totalWeightKg();
+        if (!(weight > 0 && weight <= availableCapacityKg() + 1e-9)) return false;
+        return switch (donation.getStorageRequirement()) {
+            case AMBIENT -> true;
+            case REFRIGERATED -> hasRefrigeration;
+            case FROZEN -> hasFreezer;
+        };
+    }
 }
