@@ -52,6 +52,14 @@ public class RequestDispatcher {
                     requireNoPayload(request);
                     yield admin.getUsers();
                 }
+                // DEV-04: Authentication, Registration & Approval
+                case REGISTER,
+                     LOGIN,
+                     LOGOUT,
+                     GET_REGISTRATION_REQUESTS,
+                     APPROVE_REGISTRATION,
+                     REJECT_REGISTRATION ->
+                        throw new UnsupportedOperationException();
             };
             return Response.success(request.getRequestId(), toPayload(result));
         } catch (UnsupportedOperationException failure) {

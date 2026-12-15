@@ -7,9 +7,15 @@ import java.util.List;
 import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.Duration;
+import java.io.Serial;
+import java.io.Serializable;
 
 @Embeddable
-public class Address {
+public class Address implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
     protected Address() { }
 
     private String street;

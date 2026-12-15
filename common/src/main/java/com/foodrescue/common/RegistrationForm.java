@@ -4,8 +4,13 @@ import java.util.ArrayList;
 import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.Duration;
+import java.io.Serial;
+import java.io.Serializable;
 
-public class RegistrationForm {
+public class RegistrationForm implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
     private String email;
     private String password;
     private String name;

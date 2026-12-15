@@ -8,5 +8,13 @@ public enum RequestType {
     GET_DONATIONS,
     GET_INCIDENT,
     GET_SETTINGS,
-    GET_USERS
+    GET_USERS,
+
+    // DEV-04: Authentication, Registration & Approval
+    REGISTER,
+    LOGIN,
+    LOGOUT,
+    GET_REGISTRATION_REQUESTS,
+    APPROVE_REGISTRATION,
+    REJECT_REGISTRATION
 }
