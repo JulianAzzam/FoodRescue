@@ -15,7 +15,7 @@ class MenuControllerTest {
     // Runs before EVERY test, so each test starts with a fresh, empty controller
     @BeforeEach
     void setUp() {
-        controller = new MenuController();
+        controller = new MenuController(new InMemoryMenuRepository());
         restaurantId = UUID.randomUUID();
     }
 

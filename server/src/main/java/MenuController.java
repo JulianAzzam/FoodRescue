@@ -1,46 +1,42 @@
 import com.foodrescue.common.*;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Map;
+
+import java.util.Objects;
 import java.util.UUID;
 
+/**
+ * Control class for DEV-05 (restaurant menu management, SUC-9 and SUC-10).
+ * Holds the business rules; storage is done by a MenuRepository
+ * (the database in the running system, memory in the unit tests).
+ */
 public class MenuController {
 
-    // TODO(DEV-02): temporary in-memory storage.
-    // Replace this map with database access (DatabaseAdapter / Hibernate)
-    // when DEV-02 is ready. Only two places touch this map:
-    // getMenu() and getMenuItem(). Change those two and the rest works.
-    // Key: restaurant id, value: that restaurant's menu.
-    private final Map<UUID, Menu> menus = new HashMap<>();
+    private final MenuRepository repository;
 
-    public MenuController() { }
+    /** The real system: menus are stored in the database (DEV-02). */
+    public MenuController() {
+        this(new DatabaseMenuRepository());
+    }
+
+    public MenuController(MenuRepository repository) {
+        this.repository = Objects.requireNonNull(repository, "repository");
+    }
 
     public Menu getMenu(UUID restaurantId) {
         if (restaurantId == null) {
             throw new IllegalArgumentException("Restaurant id is required");
         }
-        // A restaurant that has no menu yet gets an empty one.
-        return menus.computeIfAbsent(restaurantId,
-                id -> new Menu(new ArrayList<>(), false, false));
+        return repository.findOrCreateMenu(restaurantId);
     }
 
     public MenuItem getMenuItem(UUID itemId) {
-        // 1. Check the input
         if (itemId == null) {
             throw new IllegalArgumentException("Menu item id is required");
         }
-
-        // 2. Look through every restaurant's menu for the item
-        for (Menu menu : menus.values()) {
-            for (MenuItem existing : menu.getItems()) {
-                if (itemId.equals(existing.getId())) {
-                    return existing;
-                }
-            }
+        MenuItem item = repository.findItem(itemId);
+        if (item == null) {
+            throw new IllegalArgumentException("No menu item with id " + itemId);
         }
-
-        // 3. Not found anywhere
-        throw new IllegalArgumentException("No menu item with id " + itemId);
+        return item;
     }
 
     public MenuItem addMenuItem(UUID restaurantId, MenuItem item) {
@@ -48,15 +44,10 @@ public class MenuController {
         if (item == null) {
             throw new IllegalArgumentException("Menu item is required");
         }
-        if (item.getName() == null || item.getName().isBlank()) {
-            throw new IllegalArgumentException("Menu item name is required");
-        }
-        String name = item.getName().trim();
+        String name = requireName(item);
 
-        // 2. Find the restaurant's menu
+        // 2. Rule: no two items with the same name in one menu
         Menu menu = getMenu(restaurantId);
-
-        // 3. Rule: no two items with the same name in one menu
         for (MenuItem existing : menu.getItems()) {
             if (existing.getName().equalsIgnoreCase(name)) {
                 throw new IllegalArgumentException(
@@ -64,13 +55,12 @@ public class MenuController {
             }
         }
 
-        // 4. Give it an id (UUID v4, as the README asks) and save it
+        // 3. Give it an id (UUID v4, as the README asks) and save it
         if (item.getId() == null) {
             item.setId(UUID.randomUUID());
         }
         item.setName(name);
-        menu.getItems().add(item);
-        return item;
+        return repository.addItem(restaurantId, item);
     }
 
     public MenuItem updateMenuItem(UUID restaurantId, UUID itemId, MenuItem item) {
@@ -81,55 +71,47 @@ public class MenuController {
         if (item == null) {
             throw new IllegalArgumentException("Menu item is required");
         }
-        if (item.getName() == null || item.getName().isBlank()) {
-            throw new IllegalArgumentException("Menu item name is required");
-        }
-        String name = item.getName().trim();
+        String name = requireName(item);
 
-        // 2. Find the item in THIS restaurant's menu
+        // 2. The item must be in THIS restaurant's menu
         Menu menu = getMenu(restaurantId);
-        MenuItem existing = findInMenu(menu, itemId);
-        if (existing == null) {
+        boolean inThisMenu = false;
+        for (MenuItem existing : menu.getItems()) {
+            if (itemId.equals(existing.getId())) {
+                inThisMenu = true;
+            } else if (existing.getName().equalsIgnoreCase(name)) {
+                // 3. Rule: the new name can't belong to a DIFFERENT item
+                throw new IllegalArgumentException(
+                        "The menu already has an item named " + existing.getName());
+            }
+        }
+        if (!inThisMenu) {
             throw new IllegalArgumentException("No menu item with id " + itemId + " in this menu");
         }
 
-        // 3. Rule: the new name can't belong to a DIFFERENT item
-        //    (keeping the item's own name is fine)
-        for (MenuItem other : menu.getItems()) {
-            if (!other.getId().equals(itemId) && other.getName().equalsIgnoreCase(name)) {
-                throw new IllegalArgumentException(
-                        "The menu already has an item named " + other.getName());
-            }
+        // 4. Save the new details (the id never changes)
+        item.setName(name);
+        MenuItem updated = repository.updateItem(restaurantId, itemId, item);
+        if (updated == null) {
+            throw new IllegalArgumentException("No menu item with id " + itemId + " in this menu");
         }
-
-        // 4. Copy the new values onto the existing item (the id never changes)
-        existing.setName(name);
-        existing.setCategory(item.getCategory());
-        existing.setKosher(item.isKosher());
-        existing.setHalal(item.isHalal());
-        existing.setAllergens(item.getAllergens());
-        existing.setIngredients(item.getIngredients());
-        return existing;
+        return updated;
     }
 
     public void removeMenuItem(UUID restaurantId, UUID itemId) {
         if (itemId == null) {
             throw new IllegalArgumentException("Menu item id is required");
         }
-        Menu menu = getMenu(restaurantId);
-        boolean removed = menu.getItems().removeIf(i -> itemId.equals(i.getId()));
-        if (!removed) {
+        getMenu(restaurantId); // checks the restaurant id
+        if (!repository.removeItem(restaurantId, itemId)) {
             throw new IllegalArgumentException("No menu item with id " + itemId + " in this menu");
         }
     }
 
-    // Helper: find an item by id inside one menu, or null if it isn't there
-    private MenuItem findInMenu(Menu menu, UUID itemId) {
-        for (MenuItem i : menu.getItems()) {
-            if (itemId.equals(i.getId())) {
-                return i;
-            }
+    private static String requireName(MenuItem item) {
+        if (item.getName() == null || item.getName().isBlank()) {
+            throw new IllegalArgumentException("Menu item name is required");
         }
-        return null;
+        return item.getName().trim();
     }
 }
