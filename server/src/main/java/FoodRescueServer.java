@@ -1,15 +1,13 @@
 import com.foodrescue.common.communication.Request;
 import com.foodrescue.common.communication.Response;
-import com.foodrescue.common.communication.RequestType;
 import ocsf.server.AbstractServer;
 import ocsf.server.ConnectionToClient;
-
+import com.foodrescue.server.persistence.DatabaseAdapter;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -20,8 +18,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class FoodRescueServer extends AbstractServer implements AutoCloseable {
     private static final System.Logger LOGGER = System.getLogger(FoodRescueServer.class.getName());
-    private static final String AUTHENTICATED_ORGANIZATION = "authenticatedOrganizationId";
-    private static final String AUTHENTICATED_TRANSPORTER = "authenticatedTransporterId";
     private static final Duration DEADLINE_CHECK_INTERVAL = Duration.ofSeconds(30);
     private final String host;
     private final RequestDispatcher dispatcher;
@@ -107,21 +103,7 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
             workers.execute(() -> {
                 Response response;
                 try {
-                    UUID organizationId;
-                    UUID transporterId;
-                    synchronized (client) {
-                        organizationId = client.getInfo(AUTHENTICATED_ORGANIZATION) instanceof UUID id ? id : null;
-                        transporterId = client.getInfo(AUTHENTICATED_TRANSPORTER) instanceof UUID id ? id : null;
-                    }
-                    response = switch (request.getType()) {
-                        case REQUEST_DIRECT_RESERVATION, ASSIGN_DIRECT_VOLUNTEER, CANCEL_DONATION_RESERVATION,
-                                REQUEST_OPEN_RESERVATION, CONFIRM_DONATION_RECEIPT, ACCEPT_RESTAURANT_DELIVERY ->
-                                dispatcher.dispatch(request, organizationId);
-                        case ACCEPT_OPEN_ASSIGNMENT, CONFIRM_DONATION_PICKUP, CONFIRM_DONATION_ARRIVAL,
-                                OFFER_RESTAURANT_DELIVERY, PUBLISH_FOR_VOLUNTEER_DELIVERY ->
-                                dispatcher.dispatch(request, null, transporterId);
-                        default -> dispatcher.dispatch(request);
-                    };
+                    response = dispatcher.dispatch(request);
                 } catch (RuntimeException failure) {
                     response = Response.failure(request.getRequestId(), "Request could not be completed.");
                 }
@@ -129,22 +111,6 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
             });
         } catch (RejectedExecutionException failure) {
             send(client, Response.failure(request.getRequestId(), "Server is shutting down."));
-        }
-    }
-
-    /** Called by the server's sign-in handler after verifying the organization account. */
-    protected final void setAuthenticatedOrganization(ConnectionToClient client, UUID organizationId) {
-        synchronized (client) {
-            client.setInfo(AUTHENTICATED_ORGANIZATION, organizationId);
-            client.setInfo(AUTHENTICATED_TRANSPORTER, null);
-        }
-    }
-
-    /** Called by the server's sign-in handler after verifying the transporter account. */
-    protected final void setAuthenticatedTransporter(ConnectionToClient client, UUID transporterId) {
-        synchronized (client) {
-            client.setInfo(AUTHENTICATED_ORGANIZATION, null);
-            client.setInfo(AUTHENTICATED_TRANSPORTER, transporterId);
         }
     }
 
@@ -224,7 +190,14 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
     }
 
     public static void main(String[] args) throws IOException {
+        LOGGER.log(System.Logger.Level.INFO, "Initializing database...");
+
+        DatabaseAdapter.getInstance();
+
+        LOGGER.log(System.Logger.Level.INFO, "Database initialized successfully.");
+
         FoodRescueServer server = new FoodRescueServer();
+
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             try {
                 server.shutdown();
@@ -232,9 +205,11 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
                 LOGGER.log(System.Logger.Level.ERROR, "Server shutdown failed.");
             }
         }, "foodrescue-server-shutdown"));
+
         try {
             server.listen();
-            System.out.println("FoodRescue server listening on " + server.host + ":" + server.getPort());
+            System.out.println("FoodRescue server listening on "
+                    + server.host + ":" + server.getPort());
         } catch (IOException failure) {
             try {
                 server.shutdown();

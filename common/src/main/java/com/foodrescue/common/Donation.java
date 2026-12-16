@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 
 import com.foodrescue.common.enums.AssignmentMode;
 import com.foodrescue.common.enums.DonationStatus;
+import com.foodrescue.common.enums.StorageRequirement;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,22 +17,28 @@ import java.time.Duration;
 public class Donation {
     protected Donation() { }
 
+    public static Donation draft(UUID restaurantId) {
+        Donation draft = new Donation();
+        draft.restaurantId = restaurantId;
+        return draft;
+    }
+
     @Id
-    @Column(columnDefinition = "binary(16)")
+    @Column(columnDefinition = "char(36)")
     private UUID id;
-    @Column(name = "restaurant_id", columnDefinition = "binary(16)")
+    @Column(name = "restaurant_id", columnDefinition = "char(36)")
     private UUID restaurantId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "restaurant_id", insertable = false, updatable = false)
     private Restaurant restaurant;
-    @Column(name = "organization_id", columnDefinition = "binary(16)")
+    @Column(name = "organization_id", columnDefinition = "char(36)")
     private UUID organizationId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "organization_id", insertable = false, updatable = false)
     private Organization organization;
-    @Column(name = "volunteer_id", columnDefinition = "binary(16)")
+    @Column(name = "volunteer_id", columnDefinition = "char(36)")
     private UUID volunteerId;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -67,7 +74,17 @@ public class Donation {
         @AttributeOverride(name = "address.country", column = @Column(name = "dropoff_address_country"))
     })
     private Location dropoffLocation;
+    // Consumption deadline, independent of the latest pickup time.
     private LocalDateTime expiresAt;
+    private LocalDateTime preparedAt;
+    private String foodCondition;
+    private String freshness;
+    private String packaging;
+    private String handlingDeclaration;
+    @Enumerated(EnumType.STRING)
+    private StorageRequirement storageRequirement;
+    private Boolean bringContainers;
+    private Boolean returnContainers;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private LocalDateTime earliestPickupAt;
@@ -183,6 +200,34 @@ public class Donation {
     public void setTransporterConfirmedAt(LocalDateTime transporterConfirmedAt) { this.transporterConfirmedAt = transporterConfirmedAt; }
     public LocalDateTime getOrganizationConfirmedAt() { return organizationConfirmedAt; }
     public void setOrganizationConfirmedAt(LocalDateTime organizationConfirmedAt) { this.organizationConfirmedAt = organizationConfirmedAt; }
-    public double totalWeightKg() { throw new UnsupportedOperationException("Not implemented"); }
-    public boolean isExpired() { throw new UnsupportedOperationException("Not implemented"); }
+    public LocalDateTime getPreparedAt() { return preparedAt; }
+    public void setPreparedAt(LocalDateTime preparedAt) { this.preparedAt = preparedAt; }
+    public String getFoodCondition() { return foodCondition; }
+    public void setFoodCondition(String foodCondition) { this.foodCondition = foodCondition; }
+    public String getFreshness() { return freshness; }
+    public void setFreshness(String freshness) { this.freshness = freshness; }
+    public String getPackaging() { return packaging; }
+    public void setPackaging(String packaging) { this.packaging = packaging; }
+    public String getHandlingDeclaration() { return handlingDeclaration; }
+    public void setHandlingDeclaration(String handlingDeclaration) { this.handlingDeclaration = handlingDeclaration; }
+    public StorageRequirement getStorageRequirement() { return storageRequirement; }
+    public void setStorageRequirement(StorageRequirement storageRequirement) { this.storageRequirement = storageRequirement; }
+    public Boolean getBringContainers() { return bringContainers; }
+    public void setBringContainers(Boolean bringContainers) { this.bringContainers = bringContainers; }
+    public Boolean getReturnContainers() { return returnContainers; }
+    public void setReturnContainers(Boolean returnContainers) { this.returnContainers = returnContainers; }
+
+    public double totalWeightKg() {
+        return items.stream().mapToDouble(item -> item.getQuantity() * item.getWeightKg()).sum();
+    }
+
+    public boolean isExpired() {
+        return isExpiredAt(LocalDateTime.now());
+    }
+
+    public boolean isExpiredAt(LocalDateTime now) {
+        return status == DonationStatus.EXPIRED
+                || (expiresAt != null && !now.isBefore(expiresAt))
+                || (originalPickupAt == null && latestPickupAt != null && now.isAfter(latestPickupAt));
+    }
 }

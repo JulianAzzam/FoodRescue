@@ -1,35 +1,45 @@
 package com.foodrescue.client;
-
-import com.foodrescue.client.views.OrganizationDonationView;
-import com.foodrescue.client.views.TransportDonationView;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
-import javafx.fxml.FXMLLoader;
+import com.foodrescue.client.views.TransportDonationView;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+import com.foodrescue.client.views.DonationViews;
 
 import java.io.IOException;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Parent;
+import com.foodrescue.client.views.LoginView;
+import com.foodrescue.common.communication.LoginResponse;
+import com.foodrescue.client.views.RegistrationView;
+import com.foodrescue.client.views.AdminView;
+import com.foodrescue.common.communication.AuthenticatedPayload;
+import com.foodrescue.common.communication.Request;
+import com.foodrescue.common.communication.RequestType;
+import javafx.scene.control.Alert;
+import com.foodrescue.client.views.DashboardView;
+import com.foodrescue.client.views.MenuView;
 
 public class ClientApp extends Application {
     private final TextField host = new TextField(System.getenv().getOrDefault("SERVER_HOST", "localhost"));
     private final TextField port = new TextField(System.getenv().getOrDefault("SERVER_PORT", "3000"));
     private final Button connect = new Button("Connect");
-    private final Button directAssignment = new Button("Organization donations");
-    private final Button volunteerDelivery = new Button("Volunteer delivery");
-    private final Button restaurantDelivery = new Button("Restaurant delivery");
     private final Label status = new Label("Enter the server host and port.");
     private FoodRescueClient client;
-    private Stage assignmentWindow;
-    private Stage transportWindow;
     private volatile boolean stopped;
+    private Stage stage;
+    private Scene connectionScene;
+    private LoginResponse currentSession;
 
     @Override
     public void start(Stage stage) {
+        this.stage = stage;
         Label title = new Label("Connect to FoodRescue");
         title.setStyle("-fx-font-size: 24; -fx-font-weight: bold;");
         host.setPromptText("Server host");
@@ -38,66 +48,48 @@ public class ClientApp extends Application {
         connect.setMaxWidth(Double.MAX_VALUE);
         connect.setStyle("-fx-background-color: #23764b; -fx-text-fill: white; -fx-padding: 10;");
         connect.setOnAction(event -> connectOrDisconnect());
-        setDonationActionsEnabled(false);
-        directAssignment.setOnAction(event -> openDirectAssignment(stage));
-        volunteerDelivery.setOnAction(event -> openTransportDelivery(stage, false));
-        restaurantDelivery.setOnAction(event -> openTransportDelivery(stage, true));
         status.setWrapText(true);
         VBox form = new VBox(12, title, new Label("Server host"), host,
-                new Label("Port"), port, connect, directAssignment, volunteerDelivery, restaurantDelivery, status);
+                new Label("Port"), port, connect, status);
         form.setPadding(new Insets(28));
         form.setStyle("-fx-font-family: 'Segoe UI'; -fx-font-size: 14; -fx-background-color: #f6f8f6;");
         stage.setTitle("FoodRescue — Server connection");
-        stage.setScene(new Scene(form, 400, 460));
+        connectionScene = new Scene(form, 400, 360);
+        stage.setScene(connectionScene);
         stage.setResizable(false);
         stage.show();
     }
 
-    private void openDirectAssignment(Stage owner) {
-        if (assignmentWindow != null) {
-            assignmentWindow.toFront();
+    public void showDonations(boolean deliveries) {
+        if (currentSession == null) {
+            showLoginView();
             return;
         }
-        FXMLLoader loader = new FXMLLoader(getClass().getResource("/organization-donation-view.fxml"));
+        var api = new DonationClient(client, currentSession.getSessionId());
         try {
-            Scene scene = new Scene(loader.load());
-            OrganizationDonationView controller = loader.getController();
-            controller.setClient(client);
-            Stage window = new Stage();
-            window.initOwner(owner);
-            window.setTitle("FoodRescue — Organization donations");
-            window.setScene(scene);
-            window.setOnHidden(event -> assignmentWindow = null);
-            assignmentWindow = window;
-            window.show();
+            Parent content = deliveries ? new TransportDonationView(api, currentSession.getRole())
+                    : switch (currentSession.getRole()) {
+                        case RESTAURANT -> DonationViews.restaurant(api, currentSession.getUserId());
+                        case ORGANIZATION -> DonationViews.organization(api, currentSession.getUserId());
+                        default -> throw new IllegalStateException("No donation form for this account.");
+                    };
+            Button back = new Button("Back to dashboard");
+            back.setOnAction(event -> showAuthenticatedView());
+            BorderPane root = new BorderPane(content);
+            root.setTop(back);
+            BorderPane.setMargin(back, new Insets(8, 16, 8, 16));
+            stage.setTitle(deliveries ? "FoodRescue — Deliveries" : "FoodRescue — Donations");
+            stage.setScene(new Scene(root, 1040, 720));
+            stage.centerOnScreen();
         } catch (IOException failure) {
-            status.setText("Could not open the direct assignment screen.");
+            System.getLogger(ClientApp.class.getName()).log(System.Logger.Level.ERROR, "FXML load failed", failure);
+            new Alert(Alert.AlertType.ERROR, "Could not load the donation screen.").showAndWait();
         }
-    }
-
-    private void openTransportDelivery(Stage owner, boolean restaurant) {
-        if (transportWindow != null) {
-            transportWindow.close();
-        }
-        Stage window = new Stage();
-        window.initOwner(owner);
-        window.setTitle(restaurant ? "FoodRescue — Restaurant delivery" : "FoodRescue — Volunteer delivery");
-        window.setScene(new Scene(new TransportDonationView(client, restaurant)));
-        window.setOnHidden(event -> transportWindow = null);
-        transportWindow = window;
-        window.show();
-    }
-
-    private void setDonationActionsEnabled(boolean enabled) {
-        directAssignment.setDisable(!enabled);
-        volunteerDelivery.setDisable(!enabled);
-        restaurantDelivery.setDisable(!enabled);
     }
 
     private void connectOrDisconnect() {
         if (client != null) {
             connect.setDisable(true);
-            setDonationActionsEnabled(false);
             status.setText("Disconnecting…");
             FoodRescueClient current = client;
             background(() -> close(current));
@@ -143,8 +135,9 @@ public class ClientApp extends Application {
                     if (client == candidate && candidate.isConnected()) {
                         connect.setText("Disconnect");
                         connect.setDisable(false);
-                        setDonationActionsEnabled(true);
                         status.setText("Connected to " + serverHost + ":" + serverPort);
+
+                        showLoginView();
                     }
                 });
             } catch (IOException failure) {
@@ -158,18 +151,14 @@ public class ClientApp extends Application {
         Platform.runLater(() -> {
             if (!stopped && client == source) {
                 client = null;
-                setDonationActionsEnabled(false);
-                if (assignmentWindow != null) {
-                    assignmentWindow.close();
-                }
-                if (transportWindow != null) {
-                    transportWindow.close();
-                }
                 host.setDisable(false);
                 port.setDisable(false);
                 connect.setText("Connect");
                 connect.setDisable(false);
                 status.setText(message);
+                stage.setTitle("FoodRescue — Server connection");
+                stage.setScene(connectionScene);
+                clearSession();
             }
         });
     }
@@ -196,6 +185,191 @@ public class ClientApp extends Application {
         Thread worker = new Thread(operation, "foodrescue-connection");
         worker.setDaemon(true);
         worker.start();
+    }
+
+    public void showLoginView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/login-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            LoginView controller = loader.getController();
+            controller.setApp(this);
+
+            stage.setTitle("FoodRescue — Login");
+            stage.setScene(new Scene(root, 400, 400));
+
+        } catch (IOException failure) {
+            status.setText("Could not load the login screen.");
+        }
+    }
+
+    public void showRegistrationView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/registration-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            RegistrationView controller = loader.getController();
+            controller.setApp(this);
+
+            stage.setTitle("FoodRescue — Registration");
+            stage.setScene(new Scene(root, 450, 700));
+
+        } catch (IOException failure) {
+            status.setText("Could not load the registration screen.");
+        }
+    }
+
+    public void showAdminView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/admin-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            AdminView controller = loader.getController();
+            controller.setApp(this);
+
+            stage.setTitle("FoodRescue — Administrator Dashboard");
+            stage.setScene(new Scene(root, 900, 550));
+            controller.handleRefresh();
+
+        } catch (IOException failure) {
+            status.setText("Could not load the administrator dashboard.");
+        }
+    }
+    public void showDashboardView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/dashboard-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            DashboardView controller = loader.getController();
+            controller.setApp(this);
+
+            stage.setTitle("FoodRescue — Dashboard");
+            stage.setScene(new Scene(root, 800, 500));
+            controller.populateDashboard();
+
+        } catch (IOException failure) {
+            status.setText("Could not load the dashboard.");
+        }
+    }
+
+    /** DEV-05: the restaurant's menu screen, opened from the restaurant dashboard. */
+    public void showMenuView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/menu-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            MenuView controller = loader.getController();
+
+            stage.setTitle("FoodRescue — My menu");
+            stage.setScene(new Scene(root, 760, 620));
+            controller.setApp(this);
+
+        } catch (IOException failure) {
+            status.setText("Could not load the menu screen.");
+        }
+    }
+
+    public void showAuthenticatedView() {
+        if (currentSession == null) {
+            showLoginView();
+            return;
+        }
+
+        switch (currentSession.getRole()) {
+            case ADMIN -> showAdminView();
+
+            case RESTAURANT, ORGANIZATION, VOLUNTEER ->
+                    showDashboardView();
+        }
+    }
+
+    public FoodRescueClient getClient() {
+        return client;
+    }
+
+    public LoginResponse getCurrentSession() {
+        return currentSession;
+    }
+
+    public void setCurrentSession(LoginResponse session) {
+        this.currentSession = session;
+    }
+
+    public void clearSession() {
+        this.currentSession = null;
+    }
+
+    public void logout() {
+        if (currentSession == null) {
+            showLoginView();
+            return;
+        }
+
+        AuthenticatedPayload payload = new AuthenticatedPayload(
+                currentSession.getSessionId(),
+                null
+        );
+
+        Request request = new Request(
+                RequestType.LOGOUT,
+                payload
+        );
+
+        Scene activeScene = stage.getScene();
+        activeScene.getRoot().setDisable(true);
+
+        getClient().send(request)
+                .whenComplete((response, failure) ->
+                        Platform.runLater(() -> {
+                            activeScene.getRoot().setDisable(false);
+
+                            if (currentSession == null
+                                    || stage.getScene() != activeScene) {
+                                return;
+                            }
+
+                            if (failure != null) {
+                                showLogoutError(
+                                        "Could not communicate with the server."
+                                );
+                                return;
+                            }
+
+                            if (!response.isSuccess()) {
+                                showLogoutError(response.getError());
+                                return;
+                            }
+
+                            currentSession = null;
+                            showLoginView();
+                        })
+                );
+    }
+
+    private void showLogoutError(String message) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+
+        alert.initOwner(stage);
+        alert.setTitle("Logout Failed");
+        alert.setHeaderText("Could not complete logout.");
+        alert.setContentText(message);
+
+        alert.showAndWait();
     }
 
     public static void main(String[] args) {

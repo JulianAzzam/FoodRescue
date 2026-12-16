@@ -193,11 +193,43 @@ CRUD adapter, repositories or communication logic are introduced. Do not change
 the schema setting to `create` or `create-drop` against existing databases.
 Use reviewed migrations for future production deployments.
 
+### Database Schema Compatibility (DEV-04)
+
+DEV-04 changes the database schema in two ways:
+
+- UUID-based primary and foreign keys now use `CHAR(36)` instead of `BINARY(16)`.
+- The `users` table includes a non-null `userRole` discriminator column.
+
+Existing databases created before these changes are not directly compatible
+with the new mappings. Hibernate's automatic schema update must not be
+relied upon to migrate existing UUID values or populate user roles.
+
+For local development, create a fresh database and update `DB_NAME` in the
+server environment variables. For example:
+
+```sql
+CREATE DATABASE IF NOT EXISTS foodrescue_v2 CHARACTER SET utf8mb4;
+GRANT ALL PRIVILEGES ON foodrescue_v2.* TO 'foodrescue'@'localhost';
+```
+
+The database account in this example assumes an existing local MySQL
+account named `foodrescue`.
+
+Set `DB_NAME=foodrescue_v2` and restart the server.
+Hibernate generates the updated schema automatically.
+
+Preserve the previous database if it contains useful data.
+Existing records require an explicit migration, which is not provided
+by DEV-04.
+
 ### Persistence Model
 
 - `User` is an abstract entity with JOINED inheritance. Common account data is
   in `users`; `restaurants`, `organizations`, `volunteers` and `admins`
   each reference `users.id` through their primary key.
+- The `users` table contains a non-null `userRole` discriminator column.
+    Hibernate automatically assigns ADMIN, RESTAURANT, ORGANIZATION or
+    VOLUNTEER according to the concrete entity subclass.
 - `FoodItem` is a mapped superclass, with no table. `MenuItem` and
   `DonationItem` independently store their inherited attributes. Food string
   lists are copied on construction and assignment, so sharing constructor inputs
@@ -205,11 +237,11 @@ Use reviewed migrations for future production deployments.
 - `Address`, `Location` and `OrganizationPreferences` are embedded value
   objects. Pickup and dropoff location columns have separate prefixes.
   `Storage` and `Vehicle` retain their existing identity and are entities.
-- Existing caller-supplied UUIDs are preserved. If absent, a pre-persist callback
-  assigns `UUID.randomUUID()` (v4). Menu now has a UUID generated on construction,
-  as it needs an identity for item FKs. No Hibernate ID generator runs in addition.
-  Callers supplying identifiers must supply UUID v4. All UUID PK/FK columns use
-  BINARY(16); never substitute UUID strings in FK columns.
+- Existing caller-supplied UUIDs are preserved. If absent, a pre-persist
+  callback assigns `UUID.randomUUID()` (v4). Menu has a UUID generated
+  on construction, as it needs an identity for item FKs.
+  Java entity identifiers remain of type UUID. All UUID-based primary
+  and foreign key columns use CHAR(36) for human-readable storage.
 - Enums use STRING. Element collections have order columns; mapped collections are lazy.
   The only cascade operations are PERSIST and MERGE for menu/items,
   donation/items, restaurant/menu, organization/storage and volunteer/vehicle.
@@ -280,12 +312,15 @@ contains a raw password and has no User association; it is deliberately not
 persisted. Controllers, subscribers, publisher and com.foodrescue.server.persistence.DatabaseAdapter remain
 infrastructure classes.
 
-The shared classes currently do not implement Serializable. OCSF object
-serialization would therefore fail without a future communication decision.
-Hibernate lazy proxies and persistent collections can also cause detached access
+DEV-04 introduces serializable communication DTOs for registration,
+authentication, session management and administrator operations.
+
+Domain entities are not directly transmitted over OCSF.
+Hibernate lazy proxies and persistent collections can cause detached access
 errors, unexpectedly load large graphs, and introduce cycles through item owners.
-Do not send live managed entity graphs directly over OCSF. This stage reports the
-issue and does not redesign the communication layer.
+
+Do not send live managed entity graphs directly over OCSF.
+Use serializable DTOs containing only the required information.
 
 ### Stage 1 Validation
 
@@ -294,15 +329,19 @@ issue and does not redesign the communication layer.
   the 19 expected table definitions and their foreign keys without database access.
   The temporary bootstrap source was removed after validation.
 - The standalone database smoke entry point rejects missing configuration with
-  `Required environment variable is missing: DB_HOST`. No DB environment
-  variables were configured during implementation, so live MySQL connectivity,
-  schema updates and schema validation could not be verified.
+  `Required environment variable is missing: DB_HOST`. Live MySQL connectivity was not verified during Stage 1.
+
+During DEV-04, MySQL connectivity, schema generation, account persistence,
+readable UUID storage and user role discrimination were successfully
+verified against a local MySQL instance.
 
 ## com.foodrescue.server.persistence.DatabaseAdapter Usage
 
-`DatabaseAdapter` is in the Server module's default package, with the existing
-controllers. Do not expose it to Client. Set the Stage 1 database environment
-variables before the first call to `getInstance()`.
+DatabaseAdapter is located in the Server module under the
+com.foodrescue.server.persistence package.
+
+Do not expose it to Client. Configure all required database environment
+variables before starting FoodRescueServer.
 
 The public API is:
 
@@ -317,9 +356,12 @@ public <T> boolean delete(Class<T> entityClass, UUID id);
 public void close();
 ```
 
-Initialization is lazy and synchronized. All callers receive the same adapter
-and EntityManagerFactory. Each operation creates its own EntityManager and
-resource-local transaction. Operations can run concurrently.
+Singleton initialization is lazy and synchronized. FoodRescueServer explicitly
+initializes the singleton during startup, before accepting client connections.
+
+All callers receive the same adapter and EntityManagerFactory.
+Each operation creates its own EntityManager and resource-local transaction.
+Operations can run concurrently.
 
 ### CRUD Operations
 
@@ -409,9 +451,11 @@ active database operations finish before the factory closes. Waiting and later
 operations are rejected after close. Close is idempotent, and the singleton does
 not reopen. Calling close inside a callback is rejected.
 
-A JVM shutdown hook also calls close during normal JVM shutdown. There is no
-server lifecycle entry point yet, so a future server entry point must perform
-the request-draining steps. Forced process termination cannot run shutdown hooks.
+FoodRescueServer provides a shutdown method that stops accepting requests,
+drains request workers and closes client connections.
+
+JVM shutdown hooks are registered for both FoodRescueServer and DatabaseAdapter.
+Forced process termination cannot be relied upon to execute shutdown hooks.
 
 ### Adapter Tests
 
@@ -512,6 +556,18 @@ Start the components in this order:
 4. Run the server entry-point class.
 5. Make sure that the server starts without errors.
 
+The server initializes Hibernate and the database connection before
+accepting client connections.
+
+Wait until the following messages appear in the server console:
+
+- Database initialized successfully.
+- FoodRescue server listening on localhost:3000
+
+Missing database environment variables, incorrect database credentials
+and schema initialization failures must be resolved before the server
+can accept client requests.
+
 ### Run the Client
 
 1. Make sure that the server is active.
@@ -525,6 +581,44 @@ mvn -pl client javafx:run
 ```
 
 You can start multiple client instances to test communication between users.
+
+### Donation creation and discovery (DEV-06)
+
+For an isolated demo, run `DonationDemo.main()` in IntelliJ from
+`server/src/test/java` with the server test classpath and JDK 25. This starts
+a loopback OCSF server, a JavaFX client and an in-memory H2 database. Closing
+the window discards the sample data. No MySQL credentials are needed.
+
+1. In **Restaurant**, select one or more dishes and enter the quantity and kg
+   per unit. Use local times in `YYYY-MM-DD HH:mm` format. Choose a future
+   latest pickup and a later consumption deadline.
+2. Enter a delivery duration in minutes, complete the food and storage fields
+   and select **Publish donation**.
+3. Switch to **Organization**. Use **All available** and **Apply / Refresh**
+   to see mismatches. Filter by **Dessert** to see the sample nut restriction.
+4. To run the optional JavaFX integration check, pass `--check` to
+   `DonationDemo` on a desktop with JavaFX support. Look for
+   `Donation UI check passed`. This is separate from the Maven unit tests.
+
+### Signed-in donation flow (DEV-06 and DEV-07)
+
+Connect ClientApp to the server and sign in with an approved account.
+Use **Back to dashboard** to switch screens and **Refresh** to see other users' actions.
+
+- Restaurants use **Manage my menu**, then **Create donation**. Choose a custom
+  pickup location if the account has no saved coordinates. Open **Deliveries**
+  to offer delivery to an organization or confirm departure and arrival.
+- Organizations use **Find donations** to reserve an eligible donation.
+  **Reservations and deliveries** lists offers and reservations. Assign an approved
+  member, accept restaurant delivery, cancel before pickup, or confirm receipt.
+  The organization needs dietary preferences and storage information for eligibility.
+- Volunteers use **Deliveries** to accept open assignments and confirm pickup
+  and arrival for their assigned donations.
+
+The server checks the session, role and assignment. A still-valid cancelled
+reservation returns to the available list. Delivery requires both arrival and receipt.
+Existing databases must use CHAR(36) for donation_items.source_menu_item_id,
+consistent with the configured UUID mapping.
 
 ## OCSF Communication
 Build all modules and run the socket integration tests:
@@ -540,9 +634,14 @@ mvn.cmd -pl client javafx:run
 ```
 
 The first screen asks for the server host and port. Enter the address and select
-Connect. It shows connection errors and allows retry or disconnection. Closing
-the window closes the connection. This screen connects to OCSF; it does not
-perform account login.
+Connect. It shows connection errors and allows retry.
+
+After a successful connection, the client displays the login screen.
+Users can log in or navigate to the registration screen.
+
+Closing the application closes the connection. If the connection is lost,
+the client clears its local session information and returns to the
+server connection screen.
 
 `SERVER_HOST` is the server bind address and the client's destination host.
 The default is `localhost`; the default port is `3000`. Set the variables
@@ -577,14 +676,162 @@ connection. Controller implementations must be safe for concurrent calls.
 Malformed messages close that client connection. Other clients stay connected.
 Connection and serialization handshakes have five-second timeouts; normal socket
 reads wait for messages. A failed peer handshake does not stop the listener.
-This stage uses Java object serialization for local or trusted peers; it does
-not add authentication, encryption or an untrusted-input serialization policy.
+Communication uses Java object serialization and is intended for local
+or trusted development environments.
+
+DEV-04 adds application-level authentication, session management and
+role-based authorization for authentication-related operations.
+
+Transport encryption and an untrusted-input serialization policy
+are not implemented.
 
 Call `FoodRescueServer.shutdown()` or `close()` for graceful shutdown. It stops
 accepting work, waits up to five seconds for accepted requests, interrupts
 remaining work and closes all connections. The server entry point installs a
 JVM shutdown hook. Client.close fails outstanding requests and closes its socket.
 No DatabaseAdapter or entity changes are required for this communication stage.
+
+## Authentication, Registration and Account Approval (DEV-04)
+
+### Supported User Roles
+
+| Role | Registration method |
+|---|---|
+| ADMIN | Manual database provisioning |
+| RESTAURANT | Application registration |
+| ORGANIZATION | Application registration |
+| VOLUNTEER | Application registration |
+
+Newly registered users receive the `IN_PROGRESS` account status and cannot log in until an administrator approves their registration.
+
+Administrators can retrieve pending registration requests, inspect applicant details, approve registrations and reject registrations.
+
+Volunteers may optionally provide an organization code during registration to associate themselves with an existing organization.
+
+### Administrator Provisioning
+
+Administrator registration through the application is intentionally unsupported. Administrator accounts must be created manually by an authorized database operator.
+
+Start the server at least once to generate the database schema before running the following SQL.
+
+The following example creates a local development administrator.
+The example credentials are strictly for classroom testing.
+The current authentication implementation is not intended for production use.
+
+```sql
+START TRANSACTION;
+
+SET @admin_id = UUID();
+
+INSERT INTO users (
+    id,
+    userRole,
+    accountStatus,
+    city,
+    country,
+    postalCode,
+    stateOrRegion,
+    street,
+    createdAt,
+    email,
+    name,
+    passwordHash,
+    phoneNumber,
+    updatedAt
+) VALUES (
+    @admin_id,
+    'ADMIN',
+    'ACCEPTED',
+    'Haifa',
+    'Israel',
+    '1234567',
+    'North',
+    'Test Street',
+    NOW(),
+    'admin@foodrescue.com',
+    'Administrator',
+    SHA2('Rescue123', 256),
+    '0501234567',
+    NOW()
+);
+
+INSERT INTO admins (id) VALUES (@admin_id);
+
+COMMIT;
+```
+
+Run these statements against the database configured in `DB_NAME`. If either insert fails, roll back the transaction instead of committing.
+
+Both records are required because the persistence model uses JOINED inheritance.
+
+### Authentication Requests
+
+| Request type | Payload |
+|---|---|
+| `REGISTER` | `RegistrationForm` |
+| `LOGIN` | `LoginRequest` |
+| `LOGOUT` | `AuthenticatedPayload` |
+| `GET_REGISTRATION_REQUESTS` | `AuthenticatedPayload` |
+| `APPROVE_REGISTRATION` | `AuthenticatedPayload` containing the applicant UUID |
+| `REJECT_REGISTRATION` | `AuthenticatedPayload` containing `RejectRegistrationRequest` |
+
+Successful login returns a `LoginResponse` containing the session ID, user ID, user name and user role.
+
+### Integrating Authenticated Operations
+
+The client stores the current authenticated session in `ClientApp`.
+
+Controllers can retrieve it using:
+
+```java
+app.getCurrentSession()
+```
+
+Authenticated requests should carry the session ID through `AuthenticatedPayload`.
+
+Example:
+
+```java
+AuthenticatedPayload payload = new AuthenticatedPayload(
+    app.getCurrentSession().getSessionId(),
+    null
+);
+
+Request request = new Request(
+    RequestType.GET_REGISTRATION_REQUESTS,
+    payload
+);
+```
+
+The second argument of `AuthenticatedPayload` contains any additional serializable data required by the operation.
+
+Server-side handlers must validate the session and verify the user's permissions before executing protected business operations.
+
+Client-side role checks and hidden GUI controls are not substitutes for server-side authorization.
+
+### Client Navigation and Logout
+
+`ClientApp.showAuthenticatedView()` selects the appropriate dashboard after successful login.
+
+Administrators use `AdminView`. Restaurants, organizations and volunteers use the shared `DashboardView`, which displays their account information and provides an integration point for role-specific business functionality.
+
+All authenticated screens should use the centralized logout method:
+
+```java
+app.logout();
+```
+
+Logout invalidates the server-side session and clears the client's local session information following successful server confirmation.
+
+### MVP Limitations
+
+- Passwords are hashed using unsalted SHA-256 for classroom development. Production deployments require a dedicated password hashing algorithm such as Argon2id.
+- Sessions are stored in server memory and do not automatically expire.
+- Administrator accounts are manually provisioned by design.
+- Rejection reasons are required but are not currently persisted.
+- Role-specific business functionality is integrated through separate development tasks.
+- Existing business operations must be integrated with the authentication and authorization infrastructure as applicable.
+- Network communication is intended for trusted development environments and does not provide transport encryption.
 
 ## Testing
 

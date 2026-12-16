@@ -1,30 +1,24 @@
 import com.foodrescue.client.FoodRescueClient;
-import com.foodrescue.common.Donation;
-import com.foodrescue.common.Organization;
-import com.foodrescue.common.Restaurant;
-import com.foodrescue.common.Volunteer;
-import com.foodrescue.common.communication.Response;
+import com.foodrescue.client.DonationClient;
+import com.foodrescue.common.*;
+import com.foodrescue.common.communication.*;
+import com.foodrescue.common.enums.StorageRequirement;
 import com.foodrescue.common.enums.AccountStatus;
 import com.foodrescue.common.enums.AssignmentMode;
 import com.foodrescue.server.persistence.DatabaseAdapter;
 import jakarta.persistence.Persistence;
-import ocsf.server.ConnectionToClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static com.foodrescue.common.enums.DonationStatus.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -33,15 +27,12 @@ class DirectAssignmentEndToEndTest {
     @Test
     @Timeout(45)
     void organizationReservesAssignsAndCancelsThroughOcsf() throws Exception {
-        Clock clock = Clock.fixed(Instant.parse("2026-12-16T10:00:00Z"), ZoneOffset.UTC);
+        Clock clock = Clock.fixed(java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS), java.time.ZoneId.systemDefault());
         LocalDateTime now = LocalDateTime.now(clock);
         UUID organizationId = UUID.randomUUID();
         UUID restaurantId = UUID.randomUUID();
         UUID volunteerId = UUID.randomUUID();
         UUID outsiderId = UUID.randomUUID();
-        UUID donationId = UUID.randomUUID();
-        UUID openDonationId = UUID.randomUUID();
-        UUID restaurantDonationId = UUID.randomUUID();
         UUID overdueDonationId = UUID.randomUUID();
         UUID lapsedReservationId = UUID.randomUUID();
         UUID overdueDeliveryId = UUID.randomUUID();
@@ -57,24 +48,18 @@ class DirectAssignmentEndToEndTest {
                 "hibernate.dialect", "org.hibernate.dialect.H2Dialect",
                 "hibernate.hbm2ddl.auto", "create-drop")))) {
             database.execute(em -> {
-                Volunteer volunteer = new Volunteer(volunteerId, "member@example.org", null, "Member",
+                Volunteer volunteer = new Volunteer(volunteerId, "member@example.org", DonationTestSession.HASH, "Member",
                         now, now, null, null, AccountStatus.ACCEPTED, null, null);
                 em.persist(volunteer);
-                em.persist(new Volunteer(outsiderId, "outsider@example.org", null, "Outsider",
+                em.persist(new Volunteer(outsiderId, "outsider@example.org", DonationTestSession.HASH, "Outsider",
                         now, now, null, null, AccountStatus.ACCEPTED, null, null));
-                em.persist(new Organization(organizationId, "organization@example.org", null, "Organization",
-                        now, now, null, null, AccountStatus.ACCEPTED, null, null, null, null,
+                em.persist(new Organization(organizationId, "organization@example.org", DonationTestSession.HASH, "Organization",
+                        now, now, null, null, AccountStatus.ACCEPTED, null,
+                        new Storage(null, 100, 0, true, true, 4),
+                        new OrganizationPreferences(null, null, false, false, 0, null), null,
                         new ArrayList<>(List.of(volunteer))));
-                em.persist(new Restaurant(restaurantId, "restaurant@example.org", null, "Restaurant",
-                        now, now, null, null, AccountStatus.ACCEPTED, null, null));
-                em.persist(new Donation(donationId, restaurantId, null, null, List.of(), AVAILABLE, null,
-                        null, null, null, now, now, now, now.plusHours(1), Duration.ofMinutes(30),
-                        null, null, null, null, null));
-                for (UUID id : List.of(openDonationId, restaurantDonationId)) {
-                    em.persist(new Donation(id, restaurantId, null, null, List.of(), AVAILABLE, null,
-                            null, null, null, now, now, now, now.plusHours(1), Duration.ofMinutes(30),
-                            null, null, null, null, null));
-                }
+                em.persist(new Restaurant(restaurantId, "restaurant@example.org", DonationTestSession.HASH, "Restaurant",
+                        now, now, null, null, AccountStatus.ACCEPTED, new Location(32.8, 35, null, "Cafe"), null));
                 em.persist(new Donation(overdueDonationId, restaurantId, null, null, List.of(), AVAILABLE, null,
                         null, null, null, now, now, now.minusHours(1), now.minusMinutes(1), Duration.ofMinutes(30),
                         null, null, null, null, null));
@@ -95,29 +80,15 @@ class DirectAssignmentEndToEndTest {
             });
             CountDownLatch deadlineSweepCompleted = new CountDownLatch(1);
             var donations = new DonationController(clock, () -> database);
-            var dispatcher = new RequestDispatcher(new MenuController(), donations,
-                    new IncidentController(), new SettingsController(), new AdminController()) {
+            var dispatcher = new RequestDispatcher(new MenuController(database), donations,
+                    new IncidentController(), new SettingsController(), new AdminController(), new AuthenticationController(database)) {
                 @Override
                 void refreshDonationDeadlines() {
                     super.refreshDonationDeadlines();
                     deadlineSweepCompleted.countDown();
                 }
             };
-            AtomicBoolean nextConnectionIsOrganization = new AtomicBoolean();
-            AtomicReference<UUID> nextTransporter = new AtomicReference<>();
-            try (var server = new FoodRescueServer("localhost", 0, dispatcher, Duration.ofMillis(100)) {
-                @Override
-                protected void clientConnected(ConnectionToClient client) {
-                    if (nextConnectionIsOrganization.getAndSet(false)) {
-                        setAuthenticatedOrganization(client, organizationId);
-                    } else {
-                        UUID transporterId = nextTransporter.getAndSet(null);
-                        if (transporterId != null) {
-                            setAuthenticatedTransporter(client, transporterId);
-                        }
-                    }
-                }
-            }) {
+            try (var server = new FoodRescueServer("localhost", 0, dispatcher, Duration.ofMillis(100))) {
                 server.listen();
                 assertTrue(deadlineSweepCompleted.await(10, TimeUnit.SECONDS));
                 assertEquals(EXPIRED, database.read(Donation.class, overdueDonationId).getStatus());
@@ -136,18 +107,40 @@ class DirectAssignmentEndToEndTest {
                 assertEquals(INCOMPLETE, unconfirmedDelivery.getStatus());
                 assertEquals(transporterConfirmation, unconfirmedDelivery.getTransporterConfirmedAt());
                 assertNull(unconfirmedDelivery.getOrganizationConfirmedAt());
+                UUID donationId, openDonationId, restaurantDonationId;
+                try (var donor = new FoodRescueClient("localhost", server.getPort())) {
+                    donor.connect();
+                    var session = DonationTestSession.login(donor, "restaurant@example.org");
+                    var item = new MenuItemData(null, "Soup", "Lunch", true, true, List.of(), List.of("Peas"));
+                    var added = donor.send(new Request(RequestType.ADD_MENU_ITEM, new AuthenticatedPayload(session, item)))
+                            .get(5, TimeUnit.SECONDS);
+                    assertTrue(added.isSuccess(), added.getError());
+                    var api = new DonationClient(donor, session);
+                    var dish = api.menu(restaurantId).get(5, TimeUnit.SECONDS).getFirst();
+                    var draft = new CreateDonationRequest(restaurantId,
+                            List.of(new CreateDonationRequest.Selection(dish.menuItemId(), 2, 0.5)), null,
+                            AssignmentMode.OPEN_VOLUNTEER, null, now, now.plusHours(1), now.plusHours(2),
+                            Duration.ofMinutes(30), StorageRequirement.AMBIENT, "Sealed", "Fresh", "Box", "Covered", false, false);
+                    donationId = api.create(draft).get(5, TimeUnit.SECONDS).donationId();
+                    openDonationId = api.create(draft).get(5, TimeUnit.SECONDS).donationId();
+                    restaurantDonationId = api.create(draft).get(5, TimeUnit.SECONDS).donationId();
+                    assertEquals(organizationId, api.workspace().get(5, TimeUnit.SECONDS).contacts().getFirst().id());
+                    donor.send(new Request(RequestType.LOGOUT, new AuthenticatedPayload(session))).get(5, TimeUnit.SECONDS);
+                    assertFalse(api.offerRestaurantDelivery(donationId, organizationId).get(5, TimeUnit.SECONDS).isSuccess());
+                }
                 try (var anonymous = new FoodRescueClient("localhost", server.getPort())) {
                     anonymous.connect();
-                    Response denied = anonymous.requestDirectReservation(donationId).get(5, TimeUnit.SECONDS);
+                    Response denied = anonymous.send(new Request(RequestType.REQUEST_DIRECT_RESERVATION, donationId)).get(5, TimeUnit.SECONDS);
                     assertFalse(denied.isSuccess());
                     assertEquals(AVAILABLE, database.read(Donation.class, donationId).getStatus());
                 }
-                nextConnectionIsOrganization.set(true);
-                try (var organization = new FoodRescueClient("localhost", server.getPort())) {
-                    organization.connect();
+                try (var organizationSocket = new FoodRescueClient("localhost", server.getPort())) {
+                    organizationSocket.connect();
+                    var organization = DonationTestSession.client(organizationSocket, "organization@example.org");
                     Response reservation = organization.requestDirectReservation(donationId).get(5, TimeUnit.SECONDS);
                     assertTrue(reservation.isSuccess(), reservation.getError());
                     assertEquals(PENDING_ASSIGNMENT, reservation.getPayload());
+                    assertEquals(volunteerId, organization.workspace().get(5, TimeUnit.SECONDS).contacts().getFirst().id());
                     Response wrongVolunteer = organization.assignDirectVolunteer(donationId, outsiderId)
                             .get(5, TimeUnit.SECONDS);
                     assertFalse(wrongVolunteer.isSuccess());
@@ -165,7 +158,7 @@ class DirectAssignmentEndToEndTest {
 
                     try (var anonymous = new FoodRescueClient("localhost", server.getPort())) {
                         anonymous.connect();
-                        Response denied = anonymous.cancelDonationReservation(donationId).get(5, TimeUnit.SECONDS);
+                        Response denied = anonymous.send(new Request(RequestType.CANCEL_DONATION_RESERVATION, donationId)).get(5, TimeUnit.SECONDS);
                         assertFalse(denied.isSuccess());
                         assertEquals(RESERVED, database.read(Donation.class, donationId).getStatus());
                     }
@@ -183,9 +176,9 @@ class DirectAssignmentEndToEndTest {
                             organization.requestDirectReservation(donationId).get(5, TimeUnit.SECONDS).getPayload());
                     assertEquals(RESERVED,
                             organization.assignDirectVolunteer(donationId, volunteerId).get(5, TimeUnit.SECONDS).getPayload());
-                    nextTransporter.set(volunteerId);
-                    try (var volunteer = new FoodRescueClient("localhost", server.getPort())) {
-                        volunteer.connect();
+                    try (var volunteerSocket = new FoodRescueClient("localhost", server.getPort())) {
+                        volunteerSocket.connect();
+                        var volunteer = DonationTestSession.client(volunteerSocket, "member@example.org");
                         assertStatus(IN_TRANSIT, volunteer.confirmDonationPickup(donationId));
                         Response tooLate = organization.cancelDonationReservation(donationId).get(5, TimeUnit.SECONDS);
                         assertFalse(tooLate.isSuccess());
@@ -195,12 +188,13 @@ class DirectAssignmentEndToEndTest {
                         assertEquals(DELIVERED, database.read(Donation.class, donationId).getStatus());
 
                         assertStatus(PENDING_ASSIGNMENT, organization.requestOpenReservation(openDonationId));
+                        assertEquals(openDonationId, volunteer.workspace().get(5, TimeUnit.SECONDS).jobs().getFirst().id());
                         assertStatus(RESERVED, volunteer.acceptOpenAssignment(openDonationId));
                         assertEquals(volunteerId, database.read(Donation.class, openDonationId).getVolunteerId());
                     }
-                    nextTransporter.set(restaurantId);
-                    try (var restaurant = new FoodRescueClient("localhost", server.getPort())) {
-                        restaurant.connect();
+                    try (var restaurantSocket = new FoodRescueClient("localhost", server.getPort())) {
+                        restaurantSocket.connect();
+                        var restaurant = DonationTestSession.client(restaurantSocket, "restaurant@example.org");
                         assertStatus(PENDING_ASSIGNMENT,
                                 restaurant.offerRestaurantDelivery(restaurantDonationId, organizationId));
                         assertStatus(RESERVED, organization.acceptRestaurantDelivery(restaurantDonationId));

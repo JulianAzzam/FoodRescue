@@ -14,7 +14,7 @@ public class Storage {
     protected Storage() { }
 
     @Id
-    @Column(columnDefinition = "binary(16)")
+    @Column(columnDefinition = "char(36)")
     private UUID id;
     private double capacityKg;
     private double currentLoadKg;
@@ -50,6 +50,32 @@ public class Storage {
     public void setHasFreezer(boolean hasFreezer) { this.hasFreezer = hasFreezer; }
     public double getTemperatureCelsius() { return temperatureCelsius; }
     public void setTemperatureCelsius(double temperatureCelsius) { this.temperatureCelsius = temperatureCelsius; }
-    public double availableCapacityKg() { throw new UnsupportedOperationException("Not implemented"); }
-    public boolean canStore(Donation donation) { throw new UnsupportedOperationException("Not implemented"); }
+    public double availableCapacityKg() {
+        if (!Double.isFinite(capacityKg) || !Double.isFinite(currentLoadKg) || currentLoadKg < 0) {
+            return 0;
+        }
+        return Math.max(0, capacityKg - currentLoadKg);
+    }
+
+    public boolean canStore(Donation donation) {
+        return storageRestrictions(donation).isEmpty();
+    }
+
+    public List<String> storageRestrictions(Donation donation) {
+        if (donation == null || donation.getStorageRequirement() == null) {
+            return List.of("Missing storage requirement");
+        }
+        List<String> reasons = new ArrayList<>();
+        double weight = donation.totalWeightKg();
+        double remaining = availableCapacityKg();
+        if (!(weight > 0 && remaining > 0 && weight <= remaining + 1e-9)) {
+            reasons.add("Insufficient storage capacity");
+        }
+        switch (donation.getStorageRequirement()) {
+            case REFRIGERATED -> { if (!hasRefrigeration) reasons.add("Refrigeration required"); }
+            case FROZEN -> { if (!hasFreezer) reasons.add("Freezer required"); }
+            case AMBIENT -> { }
+        }
+        return reasons;
+    }
 }
