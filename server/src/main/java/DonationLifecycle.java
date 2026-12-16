@@ -1,0 +1,128 @@
+import com.foodrescue.common.Donation;
+import com.foodrescue.common.enums.AssignmentMode;
+import com.foodrescue.common.enums.DonationStatus;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+import static com.foodrescue.common.enums.DonationStatus.*;
+
+/** Applies the pickup and delivery rules from SUC-16 and SUC-19. */
+final class DonationLifecycle {
+    private static final Duration CONFIRMATION_WINDOW = Duration.ofMinutes(15);
+
+    void cancelReservation(Donation donation, UUID organizationId, LocalDateTime now) {
+        requireActor(organizationId, donation.getOrganizationId());
+        DonationStatus status = donation.getStatus();
+        // A deadline refresh may already have expired a reservation before the cancellation arrives.
+        if ((status != PENDING_ASSIGNMENT && status != RESERVED && status != EXPIRED)
+                || donation.getOriginalPickupAt() != null) {
+            throw new IllegalStateException("Only a reservation before pickup can be cancelled.");
+        }
+
+        boolean expired = status == EXPIRED || advanceDeadlines(donation, now);
+        donation.setOrganizationId(null);
+        donation.setVolunteerId(null);
+        donation.setAssignmentMode(null);
+        donation.setAssignmentRequestedAt(null);
+        donation.setDropoffLocation(null);
+        changeStatus(donation, expired ? EXPIRED : AVAILABLE, now);
+    }
+
+    void confirmPickup(Donation donation, UUID actorId, LocalDateTime now) {
+        requireActor(actorId, transporterId(donation));
+        requireStatus(donation, RESERVED);
+        if (advanceDeadlines(donation, now)) {
+            return;
+        }
+        if (donation.getEarliestPickupAt() != null && now.isBefore(donation.getEarliestPickupAt())) {
+            throw new IllegalStateException("The pickup window has not started.");
+        }
+        donation.setOriginalPickupAt(now);
+        changeStatus(donation, IN_TRANSIT, now);
+    }
+
+    void confirmArrival(Donation donation, UUID actorId, LocalDateTime now) {
+        requireActor(actorId, transporterId(donation));
+        requireConfirmationState(donation);
+        if (advanceDeadlines(donation, now) || donation.getTransporterConfirmedAt() != null) {
+            return;
+        }
+        donation.setTransporterConfirmedAt(now);
+        finishConfirmation(donation, now);
+    }
+
+    void confirmReceipt(Donation donation, UUID actorId, LocalDateTime now) {
+        requireActor(actorId, donation.getOrganizationId());
+        requireConfirmationState(donation);
+        if (advanceDeadlines(donation, now) || donation.getOrganizationConfirmedAt() != null) {
+            return;
+        }
+        donation.setOrganizationConfirmedAt(now);
+        finishConfirmation(donation, now);
+    }
+
+    boolean advanceDeadlines(Donation donation, LocalDateTime now) {
+        DonationStatus status = donation.getStatus();
+        LocalDateTime latestPickup = donation.getLatestPickupAt();
+        if ((status == AVAILABLE || status == PENDING_ASSIGNMENT || status == RESERVED)
+                && latestPickup != null && now.isAfter(latestPickup)) {
+            changeStatus(donation, EXPIRED, now);
+            return true;
+        }
+        if (status != IN_TRANSIT && status != AWAITING_CONFIRMATION && status != ON_HOLD) {
+            return false;
+        }
+
+        LocalDateTime pickup = donation.getOriginalPickupAt();
+        Duration maximum = donation.getMaxDeliveryDuration();
+        LocalDateTime awaitingSince = donation.getAwaitingConfirmationSince();
+        boolean deliveryOverdue = pickup != null && maximum != null
+                && now.isAfter(pickup.plus(maximum));
+        boolean confirmationOverdue = status == AWAITING_CONFIRMATION && awaitingSince != null
+                && !now.isBefore(awaitingSince.plus(CONFIRMATION_WINDOW));
+        if (deliveryOverdue || confirmationOverdue) {
+            changeStatus(donation, INCOMPLETE, now);
+            return true;
+        }
+        return false;
+    }
+
+    private static void finishConfirmation(Donation donation, LocalDateTime now) {
+        if (donation.getTransporterConfirmedAt() != null && donation.getOrganizationConfirmedAt() != null) {
+            changeStatus(donation, DELIVERED, now);
+        } else {
+            donation.setAwaitingConfirmationSince(now);
+            changeStatus(donation, AWAITING_CONFIRMATION, now);
+        }
+    }
+
+    private static UUID transporterId(Donation donation) {
+        return donation.getAssignmentMode() == AssignmentMode.RESTAURANT_DELIVER
+                ? donation.getRestaurantId() : donation.getVolunteerId();
+    }
+
+    private static void requireActor(UUID actorId, UUID expectedId) {
+        if (actorId == null || !actorId.equals(expectedId)) {
+            throw new IllegalArgumentException("The actor is not assigned to this donation action.");
+        }
+    }
+
+    private static void requireConfirmationState(Donation donation) {
+        if (donation.getStatus() != AWAITING_CONFIRMATION) {
+            requireStatus(donation, IN_TRANSIT);
+        }
+    }
+
+    private static void requireStatus(Donation donation, DonationStatus expected) {
+        if (donation.getStatus() != expected) {
+            throw new IllegalStateException("This action requires donation status " + expected + ".");
+        }
+    }
+
+    private static void changeStatus(Donation donation, DonationStatus status, LocalDateTime now) {
+        donation.setStatus(status);
+        donation.setUpdatedAt(now);
+    }
+}
