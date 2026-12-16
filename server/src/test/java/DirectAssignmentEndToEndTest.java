@@ -1,0 +1,106 @@
+import com.foodrescue.client.FoodRescueClient;
+import com.foodrescue.common.Donation;
+import com.foodrescue.common.Organization;
+import com.foodrescue.common.Restaurant;
+import com.foodrescue.common.Volunteer;
+import com.foodrescue.common.communication.Response;
+import com.foodrescue.common.enums.AccountStatus;
+import com.foodrescue.common.enums.AssignmentMode;
+import com.foodrescue.server.persistence.DatabaseAdapter;
+import jakarta.persistence.Persistence;
+import ocsf.server.ConnectionToClient;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static com.foodrescue.common.enums.DonationStatus.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class DirectAssignmentEndToEndTest {
+    @Test
+    @Timeout(45)
+    void organizationReservesAndAssignsThroughOcsfAndPersistsTheResult() throws Exception {
+        Clock clock = Clock.fixed(Instant.parse("2026-12-16T10:00:00Z"), ZoneOffset.UTC);
+        LocalDateTime now = LocalDateTime.now(clock);
+        UUID organizationId = UUID.randomUUID();
+        UUID restaurantId = UUID.randomUUID();
+        UUID volunteerId = UUID.randomUUID();
+        UUID outsiderId = UUID.randomUUID();
+        UUID donationId = UUID.randomUUID();
+        try (var database = new DatabaseAdapter(Persistence.createEntityManagerFactory("foodrescue", Map.of(
+                "jakarta.persistence.jdbc.driver", "org.h2.Driver",
+                "jakarta.persistence.jdbc.url", "jdbc:h2:mem:direct_assignment_" + UUID.randomUUID()
+                        + ";NON_KEYWORDS=VALUE",
+                "jakarta.persistence.jdbc.user", "sa",
+                "jakarta.persistence.jdbc.password", "",
+                "hibernate.dialect", "org.hibernate.dialect.H2Dialect",
+                "hibernate.hbm2ddl.auto", "create-drop")))) {
+            database.execute(em -> {
+                Volunteer volunteer = new Volunteer(volunteerId, "member@example.org", null, "Member",
+                        now, now, null, null, AccountStatus.ACCEPTED, null, null);
+                em.persist(volunteer);
+                em.persist(new Volunteer(outsiderId, "outsider@example.org", null, "Outsider",
+                        now, now, null, null, AccountStatus.ACCEPTED, null, null));
+                em.persist(new Organization(organizationId, "organization@example.org", null, "Organization",
+                        now, now, null, null, AccountStatus.ACCEPTED, null, null, null, null,
+                        new ArrayList<>(List.of(volunteer))));
+                em.persist(new Restaurant(restaurantId, "restaurant@example.org", null, "Restaurant",
+                        now, now, null, null, AccountStatus.ACCEPTED, null, null));
+                em.persist(new Donation(donationId, restaurantId, null, null, List.of(), AVAILABLE, null,
+                        null, null, null, now, now, now, now.plusHours(1), Duration.ofMinutes(30),
+                        null, null, null, null, null));
+                return null;
+            });
+            var dispatcher = new RequestDispatcher(new MenuController(), new DonationController(clock, () -> database),
+                    new IncidentController(), new SettingsController(), new AdminController());
+            AtomicBoolean nextConnectionIsOrganization = new AtomicBoolean();
+            try (var server = new FoodRescueServer("localhost", 0, dispatcher) {
+                @Override
+                protected void clientConnected(ConnectionToClient client) {
+                    if (nextConnectionIsOrganization.getAndSet(false)) {
+                        setAuthenticatedOrganization(client, organizationId);
+                    }
+                }
+            }) {
+                server.listen();
+                try (var anonymous = new FoodRescueClient("localhost", server.getPort())) {
+                    anonymous.connect();
+                    Response denied = anonymous.requestDirectReservation(donationId).get(5, TimeUnit.SECONDS);
+                    assertFalse(denied.isSuccess());
+                    assertEquals(AVAILABLE, database.read(Donation.class, donationId).getStatus());
+                }
+                nextConnectionIsOrganization.set(true);
+                try (var organization = new FoodRescueClient("localhost", server.getPort())) {
+                    organization.connect();
+                    Response reservation = organization.requestDirectReservation(donationId).get(5, TimeUnit.SECONDS);
+                    assertTrue(reservation.isSuccess(), reservation.getError());
+                    assertEquals(PENDING_ASSIGNMENT, reservation.getPayload());
+                    Response wrongVolunteer = organization.assignDirectVolunteer(donationId, outsiderId)
+                            .get(5, TimeUnit.SECONDS);
+                    assertFalse(wrongVolunteer.isSuccess());
+                    assertEquals(PENDING_ASSIGNMENT, database.read(Donation.class, donationId).getStatus());
+                    Response assignment = organization.assignDirectVolunteer(donationId, volunteerId)
+                            .get(5, TimeUnit.SECONDS);
+                    assertTrue(assignment.isSuccess(), assignment.getError());
+                    assertEquals(RESERVED, assignment.getPayload());
+                }
+                Donation saved = database.read(Donation.class, donationId);
+                assertEquals(RESERVED, saved.getStatus());
+                assertEquals(AssignmentMode.ORGANIZATION_VOLUNTEER, saved.getAssignmentMode());
+                assertEquals(organizationId, saved.getOrganizationId());
+                assertEquals(volunteerId, saved.getVolunteerId());
+            }
+        }
+    }
+}

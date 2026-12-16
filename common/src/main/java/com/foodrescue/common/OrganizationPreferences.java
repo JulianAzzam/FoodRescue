@@ -21,9 +21,10 @@ public class OrganizationPreferences {
     @Column(name = "value")
     @OrderColumn(name = "position")
     private List<String> excludedAllergens = new ArrayList<>();
-    private boolean requireKosher;
-    private boolean requireHalal;
-    private double maxPickupDistanceKm;
+    // All three columns can be NULL for organizations created without preferences.
+    private Boolean requireKosher;
+    private Boolean requireHalal;
+    private Double maxPickupDistanceKm;
     @ElementCollection
     @CollectionTable(name = "organization_preferred_assignment_modes", joinColumns = @JoinColumn(name = "organization_id"))
     @Column(name = "value")
@@ -44,11 +45,11 @@ public class OrganizationPreferences {
     public void setAcceptedCategories(List<String> acceptedCategories) { this.acceptedCategories = acceptedCategories; }
     public List<String> getExcludedAllergens() { return excludedAllergens; }
     public void setExcludedAllergens(List<String> excludedAllergens) { this.excludedAllergens = excludedAllergens; }
-    public boolean isRequireKosher() { return requireKosher; }
+    public boolean isRequireKosher() { return Boolean.TRUE.equals(requireKosher); }
     public void setRequireKosher(boolean requireKosher) { this.requireKosher = requireKosher; }
-    public boolean isRequireHalal() { return requireHalal; }
+    public boolean isRequireHalal() { return Boolean.TRUE.equals(requireHalal); }
     public void setRequireHalal(boolean requireHalal) { this.requireHalal = requireHalal; }
-    public double getMaxPickupDistanceKm() { return maxPickupDistanceKm; }
+    public double getMaxPickupDistanceKm() { return maxPickupDistanceKm == null ? 0 : maxPickupDistanceKm; }
     public void setMaxPickupDistanceKm(double maxPickupDistanceKm) { this.maxPickupDistanceKm = maxPickupDistanceKm; }
     public List<AssignmentMode> getPreferredAssignmentModes() { return preferredAssignmentModes; }
     public void setPreferredAssignmentModes(List<AssignmentMode> preferredAssignmentModes) { this.preferredAssignmentModes = preferredAssignmentModes; }

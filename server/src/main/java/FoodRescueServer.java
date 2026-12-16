@@ -1,5 +1,6 @@
 import com.foodrescue.common.communication.Request;
 import com.foodrescue.common.communication.Response;
+import com.foodrescue.common.communication.RequestType;
 import ocsf.server.AbstractServer;
 import ocsf.server.ConnectionToClient;
 
@@ -7,6 +8,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -15,6 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class FoodRescueServer extends AbstractServer implements AutoCloseable {
     private static final System.Logger LOGGER = System.getLogger(FoodRescueServer.class.getName());
+    private static final String AUTHENTICATED_ORGANIZATION = "authenticatedOrganizationId";
     private final String host;
     private final RequestDispatcher dispatcher;
     private final ExecutorService workers = Executors.newFixedThreadPool(
@@ -64,7 +67,13 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
             workers.execute(() -> {
                 Response response;
                 try {
-                    response = dispatcher.dispatch(request);
+                    UUID organizationId;
+                    synchronized (client) {
+                        organizationId = client.getInfo(AUTHENTICATED_ORGANIZATION) instanceof UUID id ? id : null;
+                    }
+                    response = request.getType() == RequestType.REQUEST_DIRECT_RESERVATION
+                            || request.getType() == RequestType.ASSIGN_DIRECT_VOLUNTEER
+                            ? dispatcher.dispatch(request, organizationId) : dispatcher.dispatch(request);
                 } catch (RuntimeException failure) {
                     response = Response.failure(request.getRequestId(), "Request could not be completed.");
                 }
@@ -72,6 +81,13 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
             });
         } catch (RejectedExecutionException failure) {
             send(client, Response.failure(request.getRequestId(), "Server is shutting down."));
+        }
+    }
+
+    /** Called by the server's sign-in handler after verifying the organization account. */
+    protected final void setAuthenticatedOrganization(ConnectionToClient client, UUID organizationId) {
+        synchronized (client) {
+            client.setInfo(AUTHENTICATED_ORGANIZATION, organizationId);
         }
     }
 

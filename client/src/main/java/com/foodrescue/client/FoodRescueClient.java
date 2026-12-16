@@ -1,6 +1,8 @@
 package com.foodrescue.client;
 
+import com.foodrescue.common.communication.DirectVolunteerAssignment;
 import com.foodrescue.common.communication.Request;
+import com.foodrescue.common.communication.RequestType;
 import com.foodrescue.common.communication.Response;
 import ocsf.client.AbstractClient;
 
@@ -45,6 +47,15 @@ public class FoodRescueClient extends AbstractClient implements AutoCloseable {
 
     public CompletableFuture<Response> send(Request request) {
         return send(request, Duration.ofSeconds(10));
+    }
+
+    public CompletableFuture<Response> requestDirectReservation(UUID donationId) {
+        return send(new Request(RequestType.REQUEST_DIRECT_RESERVATION, donationId));
+    }
+
+    public CompletableFuture<Response> assignDirectVolunteer(UUID donationId, UUID volunteerId) {
+        return send(new Request(RequestType.ASSIGN_DIRECT_VOLUNTEER,
+                new DirectVolunteerAssignment(donationId, volunteerId)));
     }
 
     public CompletableFuture<Response> send(Request request, Duration timeout) {

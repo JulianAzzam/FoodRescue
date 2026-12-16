@@ -1,5 +1,7 @@
 import com.foodrescue.common.communication.Request;
 import com.foodrescue.common.communication.Response;
+import com.foodrescue.common.communication.DirectVolunteerAssignment;
+import com.foodrescue.common.enums.AssignmentMode;
 
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -29,6 +31,10 @@ public class RequestDispatcher {
     }
 
     public Response dispatch(Request request) {
+        return dispatch(request, null);
+    }
+
+    public Response dispatch(Request request, UUID organizationId) {
         Objects.requireNonNull(request, "request");
         try {
             if (request.getType() == null) {
@@ -52,15 +58,37 @@ public class RequestDispatcher {
                     requireNoPayload(request);
                     yield admin.getUsers();
                 }
+                case REQUEST_DIRECT_RESERVATION -> donations.claimDonation(requireId(request),
+                        requireOrganization(organizationId), AssignmentMode.ORGANIZATION_VOLUNTEER).getStatus();
+                case ASSIGN_DIRECT_VOLUNTEER -> {
+                    UUID actor = requireOrganization(organizationId);
+                    if (!(request.getPayload() instanceof DirectVolunteerAssignment assignment)) {
+                        throw new IllegalArgumentException();
+                    }
+                    yield donations.assignVolunteer(assignment.donationId(), actor, assignment.volunteerId()).getStatus();
+                }
             };
             return Response.success(request.getRequestId(), toPayload(result));
         } catch (UnsupportedOperationException failure) {
             return Response.failure(request.getRequestId(), "Operation is not implemented.");
         } catch (IllegalArgumentException failure) {
             return Response.failure(request.getRequestId(), "Invalid request payload.");
+        } catch (SecurityException failure) {
+            return Response.failure(request.getRequestId(), "Sign in as an organization to continue.");
         } catch (RuntimeException failure) {
+            if (organizationId != null) {
+                System.getLogger(RequestDispatcher.class.getName()).log(System.Logger.Level.WARNING,
+                        "Direct assignment failed.", failure);
+            }
             return Response.failure(request.getRequestId(), "Request could not be completed.");
         }
+    }
+
+    private static UUID requireOrganization(UUID organizationId) {
+        if (organizationId == null) {
+            throw new SecurityException();
+        }
+        return organizationId;
     }
 
     private static UUID requireId(Request request) {

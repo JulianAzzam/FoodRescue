@@ -1,8 +1,10 @@
 package com.foodrescue.client;
 
+import com.foodrescue.client.views.OrganizationDonationView;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -16,8 +18,10 @@ public class ClientApp extends Application {
     private final TextField host = new TextField(System.getenv().getOrDefault("SERVER_HOST", "localhost"));
     private final TextField port = new TextField(System.getenv().getOrDefault("SERVER_PORT", "3000"));
     private final Button connect = new Button("Connect");
+    private final Button directAssignment = new Button("Direct assignment");
     private final Label status = new Label("Enter the server host and port.");
     private FoodRescueClient client;
+    private Stage assignmentWindow;
     private volatile boolean stopped;
 
     @Override
@@ -30,20 +34,45 @@ public class ClientApp extends Application {
         connect.setMaxWidth(Double.MAX_VALUE);
         connect.setStyle("-fx-background-color: #23764b; -fx-text-fill: white; -fx-padding: 10;");
         connect.setOnAction(event -> connectOrDisconnect());
+        directAssignment.setDisable(true);
+        directAssignment.setOnAction(event -> openDirectAssignment(stage));
         status.setWrapText(true);
         VBox form = new VBox(12, title, new Label("Server host"), host,
-                new Label("Port"), port, connect, status);
+                new Label("Port"), port, connect, directAssignment, status);
         form.setPadding(new Insets(28));
         form.setStyle("-fx-font-family: 'Segoe UI'; -fx-font-size: 14; -fx-background-color: #f6f8f6;");
         stage.setTitle("FoodRescue — Server connection");
-        stage.setScene(new Scene(form, 400, 360));
+        stage.setScene(new Scene(form, 400, 400));
         stage.setResizable(false);
         stage.show();
+    }
+
+    private void openDirectAssignment(Stage owner) {
+        if (assignmentWindow != null) {
+            assignmentWindow.toFront();
+            return;
+        }
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("/organization-donation-view.fxml"));
+        try {
+            Scene scene = new Scene(loader.load());
+            OrganizationDonationView controller = loader.getController();
+            controller.setClient(client);
+            Stage window = new Stage();
+            window.initOwner(owner);
+            window.setTitle("FoodRescue — Direct assignment");
+            window.setScene(scene);
+            window.setOnHidden(event -> assignmentWindow = null);
+            assignmentWindow = window;
+            window.show();
+        } catch (IOException failure) {
+            status.setText("Could not open the direct assignment screen.");
+        }
     }
 
     private void connectOrDisconnect() {
         if (client != null) {
             connect.setDisable(true);
+            directAssignment.setDisable(true);
             status.setText("Disconnecting…");
             FoodRescueClient current = client;
             background(() -> close(current));
@@ -89,6 +118,7 @@ public class ClientApp extends Application {
                     if (client == candidate && candidate.isConnected()) {
                         connect.setText("Disconnect");
                         connect.setDisable(false);
+                        directAssignment.setDisable(false);
                         status.setText("Connected to " + serverHost + ":" + serverPort);
                     }
                 });
@@ -103,6 +133,10 @@ public class ClientApp extends Application {
         Platform.runLater(() -> {
             if (!stopped && client == source) {
                 client = null;
+                directAssignment.setDisable(true);
+                if (assignmentWindow != null) {
+                    assignmentWindow.close();
+                }
                 host.setDisable(false);
                 port.setDisable(false);
                 connect.setText("Connect");

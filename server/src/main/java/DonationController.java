@@ -11,11 +11,13 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 import java.util.UUID;
 
 /** Server-side donation operation signatures. */
 public class DonationController {
     private final Clock clock;
+    private final Supplier<DatabaseAdapter> database;
     private final DonationLifecycle lifecycle = new DonationLifecycle();
 
     public DonationController() {
@@ -23,7 +25,12 @@ public class DonationController {
     }
 
     DonationController(Clock clock) {
+        this(clock, DatabaseAdapter::getInstance);
+    }
+
+    DonationController(Clock clock, Supplier<DatabaseAdapter> database) {
         this.clock = Objects.requireNonNull(clock);
+        this.database = Objects.requireNonNull(database);
     }
 
     public Donation createDonation(Donation donation) { throw new UnsupportedOperationException(); }
@@ -46,7 +53,7 @@ public class DonationController {
     }
 
     private Donation updateReservation(UUID donationId, UUID organizationId, UUID restaurantId, AssignmentMode mode) {
-        return DatabaseAdapter.getInstance().execute(entityManager -> {
+        return database.get().execute(entityManager -> {
             Donation donation = lockDonation(entityManager, donationId);
             if (mode == AssignmentMode.RESTAURANT_DELIVER && !restaurantId.equals(donation.getRestaurantId())) {
                 throw new IllegalArgumentException("Only the donor can offer restaurant delivery.");
@@ -80,7 +87,7 @@ public class DonationController {
     }
 
     private Donation reserveForVolunteer(UUID donationId, UUID organizationId, UUID volunteerId, AssignmentMode mode) {
-        return DatabaseAdapter.getInstance().execute(entityManager -> {
+        return database.get().execute(entityManager -> {
             Donation donation = lockDonation(entityManager, donationId);
             if (mode == AssignmentMode.ORGANIZATION_VOLUNTEER && !organizationId.equals(donation.getOrganizationId())) {
                 throw new IllegalArgumentException("Only the receiving organization can directly assign a volunteer.");
@@ -128,7 +135,7 @@ public class DonationController {
     }
 
     private Donation updateLifecycle(UUID donationId, BiConsumer<Donation, LocalDateTime> action) {
-        return DatabaseAdapter.getInstance().execute(entityManager -> {
+        return database.get().execute(entityManager -> {
             Donation donation = lockDonation(entityManager, donationId);
             action.accept(donation, LocalDateTime.now(clock));
             return donation;
