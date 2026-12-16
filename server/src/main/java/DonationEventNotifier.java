@@ -34,6 +34,11 @@ public class DonationEventNotifier {
         publish(Objects.requireNonNull(to, "to"), from, donation, typeFor(donation.getStatus()), text);
     }
 
+    /** A private notification of a specific type, for example VOLUNTEER_ASSIGNED. */
+    public void send(Donation donation, User to, User from, NotificationType type, String text) {
+        publish(Objects.requireNonNull(to, "to"), from, donation, Objects.requireNonNull(type, "type"), text);
+    }
+
     /** One of the 3 reminders for a missing final confirmation (sent only to whoever hasn't confirmed). */
     public void confirmationReminder(Donation donation, User to) {
         publish(Objects.requireNonNull(to, "to"), null, donation, NotificationType.CONFIRMATION_REMINDER,

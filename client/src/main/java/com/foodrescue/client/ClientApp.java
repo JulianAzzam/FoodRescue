@@ -17,6 +17,9 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import com.foodrescue.client.views.LoginView;
 import com.foodrescue.common.communication.LoginResponse;
+import com.foodrescue.common.communication.NotificationMessage;
+import com.foodrescue.common.communication.SubscriberRole;
+import com.foodrescue.common.enums.NotificationType;
 import com.foodrescue.client.views.RegistrationView;
 import com.foodrescue.client.views.AdminView;
 import com.foodrescue.common.communication.AuthenticatedPayload;
@@ -312,6 +315,64 @@ public class ClientApp extends Application {
 
     public void setCurrentSession(LoginResponse session) {
         this.currentSession = session;
+        if (session != null) {
+            subscribeToNotifications(session);
+        }
+    }
+
+    // ---------- DEV-08: notifications ----------
+
+    /** The client the notification listener was added to, so it is added only once per connection. */
+    private FoodRescueClient listeningClient;
+
+    /** After login: join the server's notification list with this user's id and role. */
+    private void subscribeToNotifications(LoginResponse session) {
+        FoodRescueClient current = client;
+        if (current == null || session.getRole() == null) {
+            return;
+        }
+        SubscriberRole role = switch (session.getRole()) {
+            case RESTAURANT -> SubscriberRole.RESTAURANT;
+            case ORGANIZATION -> SubscriberRole.ORGANIZATION;
+            case VOLUNTEER -> SubscriberRole.VOLUNTEER;
+            default -> null;                      // administrators get no donation notifications
+        };
+        if (role == null) {
+            return;
+        }
+        if (listeningClient != current) {
+            current.addNotificationListener(message -> Platform.runLater(() -> showNotification(message)));
+            listeningClient = current;
+        }
+        current.subscribeToNotifications(session.getUserId(), role);
+    }
+
+    /** A small window that does not block the screen behind it. */
+    private void showNotification(NotificationMessage message) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.initOwner(stage);
+        alert.initModality(javafx.stage.Modality.NONE);
+        alert.setTitle("FoodRescue notification");
+        alert.setHeaderText(title(message.getType()));
+        alert.setContentText(message.getText());
+        alert.show();
+    }
+
+    private static String title(NotificationType type) {
+        if (type == null) {
+            return "Notification";
+        }
+        return switch (type) {
+            case NEW_DONATION -> "New donation available";
+            case VOLUNTEER_TASK_OFFERED -> "New delivery task";
+            case VOLUNTEER_ASSIGNED -> "You were assigned";
+            case DONATION_ACCEPTED -> "Donation reserved";
+            case DONATION_PICKED_UP -> "Donation picked up";
+            case DONATION_DELIVERED -> "Donation delivered";
+            case DONATION_CANCELLED -> "Donation cancelled";
+            case DONATION_EXPIRED -> "Donation expired";
+            default -> "Donation update";
+        };
     }
 
     public void clearSession() {
@@ -360,6 +421,7 @@ public class ClientApp extends Application {
                             }
 
                             currentSession = null;
+                            getClient().unsubscribeFromNotifications();   // DEV-08: leave the list
                             showLoginView();
                         })
                 );

@@ -79,6 +79,11 @@ public class RequestDispatcher {
         );
     }
 
+    /** DEV-07 + DEV-08: lets the donation controller announce status changes. */
+    public void connectNotifications(DonationEventNotifier notifier) {
+        donations.connectNotifications(notifier);
+    }
+
     void refreshDonationDeadlines() {
         donations.refreshActiveDonationDeadlines();
     }

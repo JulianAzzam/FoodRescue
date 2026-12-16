@@ -14,9 +14,13 @@ import org.hibernate.Hibernate;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -24,6 +28,8 @@ public class DonationController {
     private final Clock clock;
     private final Supplier<DatabaseAdapter> database;
     private final DonationLifecycle lifecycle = new DonationLifecycle();
+    /** DEV-08: set by FoodRescueServer; null means notifications are off (for example in unit tests). */
+    private volatile DonationEventNotifier notifier;
 
     public DonationController() {
         this(Clock.systemDefaultZone());
@@ -47,7 +53,15 @@ public class DonationController {
         if (draft == null || draft.getRestaurantId() == null || draft.getItems().isEmpty()) {
             throw new IllegalArgumentException("Restaurant and at least one menu item are required");
         }
-        return database.get().execute(em -> publish(em, draft));
+        Created created = database.get().execute(em -> {
+            Donation donation = publish(em, draft);
+            return new Created(donation, em.find(User.class, donation.getRestaurantId()));
+        });
+        DonationEventNotifier current = notifier;
+        if (current != null) {
+            current.donationPublished(created.donation(), created.restaurant());   // to all organizations
+        }
+        return created.donation();
     }
 
     public List<DonationMenuItem> getDonationMenu(UUID restaurantId) {
@@ -232,7 +246,8 @@ public class DonationController {
 
     public Donation updateDonation(UUID donationId, Donation donation) { throw new UnsupportedOperationException(); }
     public Donation cancelDonation(UUID donationId, UUID organizationId) {
-        return updateLifecycle(donationId, (donation, now) -> lifecycle.cancelReservation(donation, organizationId, now));
+        return updateLifecycle(donationId, organizationId,
+                (donation, now) -> lifecycle.cancelReservation(donation, organizationId, now));
     }
     public Donation claimDonation(UUID donationId, UUID organizationId, AssignmentMode mode) {
         if (mode != AssignmentMode.ORGANIZATION_VOLUNTEER && mode != AssignmentMode.OPEN_VOLUNTEER) {
@@ -247,8 +262,8 @@ public class DonationController {
     }
 
     private Donation updateReservation(UUID donationId, UUID organizationId, UUID restaurantId, AssignmentMode mode) {
-        return database.get().execute(entityManager -> {
-            Donation donation = lockDonation(entityManager, donationId);
+        UUID actor = mode == AssignmentMode.RESTAURANT_DELIVER ? null : organizationId;
+        return tracked(donationId, actor, (entityManager, donation) -> {
             if (mode == AssignmentMode.RESTAURANT_DELIVER && !restaurantId.equals(donation.getRestaurantId())) {
                 throw new IllegalArgumentException("Only the donor can offer restaurant delivery.");
             }
@@ -265,12 +280,12 @@ public class DonationController {
     }
 
     public Donation acceptRestaurantDelivery(UUID donationId, UUID organizationId) {
-        return updateLifecycle(donationId,
+        return updateLifecycle(donationId, organizationId,
                 (donation, now) -> lifecycle.acceptRestaurantDelivery(donation, organizationId, now));
     }
 
     public Donation publishForVolunteerDelivery(UUID donationId, UUID restaurantId) {
-        return updateLifecycle(donationId,
+        return updateLifecycle(donationId, restaurantId,
                 (donation, now) -> lifecycle.publishForVolunteerDelivery(donation, restaurantId, now));
     }
 
@@ -284,8 +299,8 @@ public class DonationController {
     }
 
     private Donation reserveForVolunteer(UUID donationId, UUID organizationId, UUID volunteerId, AssignmentMode mode) {
-        return database.get().execute(entityManager -> {
-            Donation donation = lockDonation(entityManager, donationId);
+        UUID actor = mode == AssignmentMode.ORGANIZATION_VOLUNTEER ? organizationId : volunteerId;
+        return tracked(donationId, actor, (entityManager, donation) -> {
             if (mode == AssignmentMode.ORGANIZATION_VOLUNTEER && !organizationId.equals(donation.getOrganizationId())) {
                 throw new IllegalArgumentException("Only the receiving organization can directly assign a volunteer.");
             }
@@ -318,17 +333,20 @@ public class DonationController {
         });
     }
     public Donation confirmPickup(UUID donationId, UUID transporterId) {
-        return updateLifecycle(donationId, (donation, now) -> lifecycle.confirmPickup(donation, transporterId, now));
+        return updateLifecycle(donationId, transporterId,
+                (donation, now) -> lifecycle.confirmPickup(donation, transporterId, now));
     }
     public Donation confirmArrival(UUID donationId, UUID transporterId) {
-        return updateLifecycle(donationId, (donation, now) -> lifecycle.confirmArrival(donation, transporterId, now));
+        return updateLifecycle(donationId, transporterId,
+                (donation, now) -> lifecycle.confirmArrival(donation, transporterId, now));
     }
     public Donation confirmReceipt(UUID donationId, UUID organizationId) {
-        return updateLifecycle(donationId, (donation, now) -> lifecycle.confirmReceipt(donation, organizationId, now));
+        return updateLifecycle(donationId, organizationId,
+                (donation, now) -> lifecycle.confirmReceipt(donation, organizationId, now));
     }
 
     public Donation refreshDeadlines(UUID donationId) {
-        return updateLifecycle(donationId, lifecycle::advanceDeadlines);
+        return updateLifecycle(donationId, null, lifecycle::advanceDeadlines);   // the system, not a user
     }
 
     public void refreshActiveDonationDeadlines() {
@@ -352,13 +370,124 @@ public class DonationController {
         }
     }
 
-    private Donation updateLifecycle(UUID donationId, BiConsumer<Donation, LocalDateTime> action) {
-        return database.get().execute(entityManager -> {
-            Donation donation = lockDonation(entityManager, donationId);
+    private Donation updateLifecycle(UUID donationId, UUID actorId, BiConsumer<Donation, LocalDateTime> action) {
+        return tracked(donationId, actorId, (entityManager, donation) -> {
             action.accept(donation, LocalDateTime.now(clock));
             return donation;
         });
     }
+
+    // ---------- DEV-08: announcing what changed ----------
+
+    /** Connects DEV-07 to DEV-08: every committed donation change is announced through this notifier. */
+    public void connectNotifications(DonationEventNotifier notifier) {
+        this.notifier = notifier;
+    }
+
+    /**
+     * Runs one change on a locked donation in one transaction, remembers what the donation looked
+     * like before and after, and announces the difference only after the transaction committed.
+     */
+    private Donation tracked(UUID donationId, UUID actorId, BiFunction<EntityManager, Donation, Donation> work) {
+        Change change = database.get().execute(entityManager -> {
+            Donation donation = lockDonation(entityManager, donationId);
+            Snapshot before = Snapshot.of(donation);
+            Donation result = work.apply(entityManager, donation);
+            Snapshot after = Snapshot.of(result);
+            Map<UUID, User> people = new HashMap<>();
+            for (UUID id : before.and(after)) {
+                User user = entityManager.find(User.class, id);
+                if (user != null) {
+                    people.put(id, user);
+                }
+            }
+            return new Change(result, before, after, people);
+        });
+        announce(change, actorId);
+        return change.donation();
+    }
+
+    private void announce(Change change, UUID actorId) {
+        DonationEventNotifier current = notifier;
+        Snapshot before = change.before();
+        Snapshot after = change.after();
+        if (current == null || before.equals(after)) {
+            return;
+        }
+        Donation donation = change.donation();
+        User actor = actorId == null ? null : change.people().get(actorId);
+
+        // Public: whoever could take it next
+        if (after.status() == DonationStatus.AVAILABLE
+                && (before.status() != DonationStatus.AVAILABLE || before.mode() != after.mode())) {
+            current.donationPublished(donation, change.people().get(after.restaurant()));   // all organizations
+        }
+        if (after.status() == DonationStatus.PENDING_ASSIGNMENT && after.mode() == AssignmentMode.OPEN_VOLUNTEER
+                && (before.status() != DonationStatus.PENDING_ASSIGNMENT || before.mode() != after.mode())) {
+            current.taskOffered(donation, change.people().get(after.organization()));      // all volunteers
+        }
+
+        // Private: everyone involved, before or after, except whoever did it
+        if (before.status() == after.status()) {
+            return;
+        }
+        for (UUID id : before.and(after)) {
+            User person = change.people().get(id);
+            if (person == null || id.equals(actorId)) {
+                continue;
+            }
+            boolean assignedToMe = after.status() == DonationStatus.RESERVED && id.equals(after.volunteer());
+            if (assignedToMe) {
+                current.send(donation, person, actor, com.foodrescue.common.enums.NotificationType.VOLUNTEER_ASSIGNED,
+                        "You were assigned to deliver a donation.");
+            } else {
+                current.statusChanged(donation, person, actor, textFor(before, after));
+            }
+        }
+    }
+
+    private static String textFor(Snapshot before, Snapshot after) {
+        return switch (after.status()) {
+            case AVAILABLE -> "The reservation was released. The donation is available again.";
+            case PENDING_ASSIGNMENT -> after.mode() == AssignmentMode.RESTAURANT_DELIVER
+                    ? "An organization reserved your donation and asks you to deliver it."
+                    : "An organization reserved your donation. Transport is being arranged.";
+            case RESERVED -> "Transport is arranged. The donation is ready for pickup.";
+            case IN_TRANSIT -> "The donation was picked up and is on its way.";
+            case AWAITING_CONFIRMATION -> "The donation arrived. Waiting for the final confirmation.";
+            case DELIVERED -> "The donation was delivered and confirmed.";
+            case CANCELLED -> "The donation was cancelled.";
+            case EXPIRED -> "The donation expired before it was picked up.";
+            case ON_HOLD -> "The delivery is on hold.";
+            case INCOMPLETE -> "The delivery was not completed in time.";
+            case BLOCKED, PERMANENTLY_CLOSED -> "The donation was blocked.";
+        };
+    }
+
+    /** The parts of a donation that decide who is told what. */
+    private record Snapshot(DonationStatus status, AssignmentMode mode,
+                            UUID restaurant, UUID organization, UUID volunteer) {
+        static Snapshot of(Donation donation) {
+            return new Snapshot(donation.getStatus(), donation.getAssignmentMode(),
+                    donation.getRestaurantId(), donation.getOrganizationId(), donation.getVolunteerId());
+        }
+
+        /** Everyone involved in either snapshot (an organization stays informed after it was released). */
+        Set<UUID> and(Snapshot other) {
+            Set<UUID> ids = new LinkedHashSet<>();
+            for (UUID id : new UUID[]{restaurant, organization, volunteer,
+                    other.restaurant, other.organization, other.volunteer}) {
+                if (id != null) {
+                    ids.add(id);
+                }
+            }
+            return ids;
+        }
+    }
+
+    private record Change(Donation donation, Snapshot before, Snapshot after, Map<UUID, User> people) { }
+
+    private record Created(Donation donation, User restaurant) { }
 
     private static Donation lockDonation(EntityManager entityManager, UUID donationId) {
         Donation donation = entityManager.find(Donation.class, donationId, LockModeType.PESSIMISTIC_WRITE);
