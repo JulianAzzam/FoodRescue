@@ -1,5 +1,9 @@
 import com.foodrescue.common.*;
+import com.foodrescue.common.enums.AccountStatus;
+import com.foodrescue.common.enums.AssignmentMode;
+import com.foodrescue.common.enums.DonationStatus;
 import com.foodrescue.server.persistence.DatabaseAdapter;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
 import java.time.Clock;
@@ -29,8 +33,86 @@ public class DonationController {
     public Donation cancelDonation(UUID donationId, UUID organizationId) {
         return updateLifecycle(donationId, (donation, now) -> lifecycle.cancelReservation(donation, organizationId, now));
     }
-    public Donation claimDonation(UUID donationId, UUID organizationId) { throw new UnsupportedOperationException(); }
-    public Donation assignVolunteer(UUID donationId, UUID volunteerId) { throw new UnsupportedOperationException(); }
+    public Donation claimDonation(UUID donationId, UUID organizationId, AssignmentMode mode) {
+        if (mode != AssignmentMode.ORGANIZATION_VOLUNTEER && mode != AssignmentMode.OPEN_VOLUNTEER) {
+            throw new IllegalArgumentException("Choose direct or open volunteer assignment.");
+        }
+        return updateReservation(donationId, organizationId, null, mode);
+    }
+
+    public Donation requestRestaurantDelivery(UUID donationId, UUID restaurantId, UUID organizationId) {
+        return updateReservation(donationId, organizationId, Objects.requireNonNull(restaurantId),
+                AssignmentMode.RESTAURANT_DELIVER);
+    }
+
+    private Donation updateReservation(UUID donationId, UUID organizationId, UUID restaurantId, AssignmentMode mode) {
+        return DatabaseAdapter.getInstance().execute(entityManager -> {
+            Donation donation = lockDonation(entityManager, donationId);
+            if (mode == AssignmentMode.RESTAURANT_DELIVER && !restaurantId.equals(donation.getRestaurantId())) {
+                throw new IllegalArgumentException("Only the donor can offer restaurant delivery.");
+            }
+            Organization organization = entityManager.find(Organization.class, organizationId);
+            if (organization == null || organization.getAccountStatus() != AccountStatus.ACCEPTED) {
+                throw new IllegalArgumentException("The receiving organization must be approved.");
+            }
+            lifecycle.requestReservation(donation, organization, mode, LocalDateTime.now(clock));
+            return donation;
+        });
+    }
+
+    public Donation acceptRestaurantDelivery(UUID donationId, UUID organizationId) {
+        return updateLifecycle(donationId,
+                (donation, now) -> lifecycle.acceptRestaurantDelivery(donation, organizationId, now));
+    }
+
+    public Donation publishForVolunteerDelivery(UUID donationId, UUID restaurantId) {
+        return updateLifecycle(donationId,
+                (donation, now) -> lifecycle.publishForVolunteerDelivery(donation, restaurantId, now));
+    }
+
+    public Donation assignVolunteer(UUID donationId, UUID organizationId, UUID volunteerId) {
+        return reserveForVolunteer(donationId, Objects.requireNonNull(organizationId), volunteerId,
+                AssignmentMode.ORGANIZATION_VOLUNTEER);
+    }
+
+    public Donation acceptVolunteerAssignment(UUID donationId, UUID volunteerId) {
+        return reserveForVolunteer(donationId, null, volunteerId, AssignmentMode.OPEN_VOLUNTEER);
+    }
+
+    private Donation reserveForVolunteer(UUID donationId, UUID organizationId, UUID volunteerId, AssignmentMode mode) {
+        return DatabaseAdapter.getInstance().execute(entityManager -> {
+            Donation donation = lockDonation(entityManager, donationId);
+            if (mode == AssignmentMode.ORGANIZATION_VOLUNTEER && !organizationId.equals(donation.getOrganizationId())) {
+                throw new IllegalArgumentException("Only the receiving organization can directly assign a volunteer.");
+            }
+            // Serialize assignments for the same volunteer even when the donations differ.
+            Volunteer volunteer = entityManager.find(Volunteer.class, volunteerId, LockModeType.PESSIMISTIC_WRITE);
+            LocalDateTime now = LocalDateTime.now(clock);
+            if (!lifecycle.canAssignVolunteer(donation, mode, now)) {
+                return donation;
+            }
+            if (volunteer == null || volunteer.getAccountStatus() != AccountStatus.ACCEPTED) {
+                throw new IllegalArgumentException("The volunteer must be approved.");
+            }
+            if (mode == AssignmentMode.ORGANIZATION_VOLUNTEER
+                    && donation.getOrganization().getVolunteers().stream().noneMatch(member -> volunteerId.equals(member.getId()))) {
+                throw new IllegalArgumentException("Direct assignment requires an organization member.");
+            }
+            List<DonationStatus> activeStatuses = List.of(DonationStatus.RESERVED, DonationStatus.IN_TRANSIT,
+                    DonationStatus.AWAITING_CONFIRMATION, DonationStatus.ON_HOLD, DonationStatus.BLOCKED);
+            boolean activeDelivery = !entityManager.createQuery(
+                            "select d.id from Donation d where d.volunteerId = :volunteer and d.status in :statuses", UUID.class)
+                    .setParameter("volunteer", volunteerId)
+                    .setParameter("statuses", activeStatuses)
+                    .setMaxResults(1)
+                    .getResultList().isEmpty();
+            if (activeDelivery) {
+                throw new IllegalStateException("The volunteer already has an active delivery.");
+            }
+            lifecycle.assignVolunteer(donation, volunteerId, now);
+            return donation;
+        });
+    }
     public Donation confirmPickup(UUID donationId, UUID transporterId) {
         return updateLifecycle(donationId, (donation, now) -> lifecycle.confirmPickup(donation, transporterId, now));
     }
@@ -47,13 +129,18 @@ public class DonationController {
 
     private Donation updateLifecycle(UUID donationId, BiConsumer<Donation, LocalDateTime> action) {
         return DatabaseAdapter.getInstance().execute(entityManager -> {
-            Donation donation = entityManager.find(Donation.class, donationId, LockModeType.PESSIMISTIC_WRITE);
-            if (donation == null) {
-                throw new IllegalArgumentException("Unknown donation.");
-            }
+            Donation donation = lockDonation(entityManager, donationId);
             action.accept(donation, LocalDateTime.now(clock));
             return donation;
         });
+    }
+
+    private static Donation lockDonation(EntityManager entityManager, UUID donationId) {
+        Donation donation = entityManager.find(Donation.class, donationId, LockModeType.PESSIMISTIC_WRITE);
+        if (donation == null) {
+            throw new IllegalArgumentException("Unknown donation.");
+        }
+        return donation;
     }
     public void reportIncident(UUID donationId, UUID reporterId, String description) { throw new UnsupportedOperationException(); }
 }

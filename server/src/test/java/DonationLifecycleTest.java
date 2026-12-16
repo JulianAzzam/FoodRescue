@@ -1,4 +1,6 @@
 import com.foodrescue.common.Donation;
+import com.foodrescue.common.Organization;
+import com.foodrescue.common.enums.AccountStatus;
 import com.foodrescue.common.enums.DonationStatus;
 import com.foodrescue.common.enums.AssignmentMode;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,76 @@ class DonationLifecycleTest {
     private final UUID organization = UUID.randomUUID();
     private final UUID volunteer = UUID.randomUUID();
     private final DonationLifecycle lifecycle = new DonationLifecycle();
+
+    @ParameterizedTest
+    @EnumSource(value = AssignmentMode.class, names = {"ORGANIZATION_VOLUNTEER", "OPEN_VOLUNTEER"})
+    void firstReservationAndFirstVolunteerAssignmentWin(AssignmentMode mode) {
+        Donation donation = available();
+        lifecycle.requestReservation(donation, receivingOrganization(organization), mode, NOON);
+        assertEquals(PENDING_ASSIGNMENT, donation.getStatus());
+        assertThrows(IllegalStateException.class, () -> lifecycle.requestReservation(
+                donation, receivingOrganization(UUID.randomUUID()), mode, NOON.plusSeconds(1)));
+        assertEquals(organization, donation.getOrganizationId());
+        assertTrue(lifecycle.canAssignVolunteer(donation, mode, NOON.plusMinutes(8)));
+        lifecycle.assignVolunteer(donation, volunteer, NOON.plusMinutes(8));
+        assertEquals(RESERVED, donation.getStatus());
+        assertEquals(volunteer, donation.getVolunteerId());
+        assertThrows(IllegalStateException.class,
+                () -> lifecycle.canAssignVolunteer(donation, mode, NOON.plusMinutes(8)));
+    }
+
+    @Test
+    void temporaryReservationIsReleasedAfterTheGracePeriod() {
+        Donation donation = available();
+        lifecycle.requestReservation(donation, receivingOrganization(organization),
+                AssignmentMode.ORGANIZATION_VOLUNTEER, NOON);
+        assertFalse(lifecycle.advanceDeadlines(donation, NOON.plusMinutes(8)));
+        assertFalse(lifecycle.canAssignVolunteer(donation, AssignmentMode.ORGANIZATION_VOLUNTEER,
+                NOON.plusMinutes(9)));
+        assertEquals(AVAILABLE, donation.getStatus());
+        assertNull(donation.getOrganizationId());
+        assertNull(donation.getAssignmentRequestedAt());
+    }
+
+    @Test
+    void restaurantDeliveryRequiresAcceptanceFromTheSelectedOrganization() {
+        Donation donation = available();
+        lifecycle.requestReservation(donation, receivingOrganization(organization), AssignmentMode.RESTAURANT_DELIVER, NOON);
+        assertThrows(IllegalArgumentException.class,
+                () -> lifecycle.acceptRestaurantDelivery(donation, UUID.randomUUID(), NOON.plusMinutes(1)));
+        lifecycle.acceptRestaurantDelivery(donation, organization, NOON.plusMinutes(7));
+        assertEquals(RESERVED, donation.getStatus());
+        assertNull(donation.getVolunteerId());
+    }
+
+    @Test
+    void restaurantDeliveryOfferExpiresAfterEightMinutes() {
+        Donation donation = available();
+        lifecycle.requestReservation(donation, receivingOrganization(organization), AssignmentMode.RESTAURANT_DELIVER, NOON);
+        lifecycle.acceptRestaurantDelivery(donation, organization, NOON.plusMinutes(8));
+        assertEquals(AVAILABLE, donation.getStatus());
+        assertNull(donation.getOrganizationId());
+        assertThrows(IllegalStateException.class, () -> lifecycle.requestReservation(donation,
+                receivingOrganization(organization), AssignmentMode.OPEN_VOLUNTEER, NOON.plusMinutes(9)));
+        lifecycle.publishForVolunteerDelivery(donation, restaurant, NOON.plusMinutes(9));
+        lifecycle.requestReservation(donation, receivingOrganization(organization),
+                AssignmentMode.OPEN_VOLUNTEER, NOON.plusMinutes(9));
+        assertEquals(PENDING_ASSIGNMENT, donation.getStatus());
+    }
+
+    private Donation available() {
+        Donation donation = reserved(null);
+        donation.setLatestPickupAt(NOON.plusMinutes(30));
+        donation.setOrganizationId(null);
+        donation.setVolunteerId(null);
+        donation.setStatus(AVAILABLE);
+        return donation;
+    }
+
+    private Organization receivingOrganization(UUID id) {
+        return new Organization(id, "organization@example.org", "hash", "Organization",
+                NOON, NOON, null, null, AccountStatus.ACCEPTED, null, null, null, null, List.of());
+    }
 
     @ParameterizedTest
     @EnumSource(value = DonationStatus.class, names = {"PENDING_ASSIGNMENT", "RESERVED"})

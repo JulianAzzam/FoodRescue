@@ -1,4 +1,5 @@
 import com.foodrescue.common.Donation;
+import com.foodrescue.common.Organization;
 import com.foodrescue.common.enums.AssignmentMode;
 import com.foodrescue.common.enums.DonationStatus;
 
@@ -8,9 +9,65 @@ import java.util.UUID;
 
 import static com.foodrescue.common.enums.DonationStatus.*;
 
-/** Applies the pickup and delivery rules from SUC-16 and SUC-19. */
+/** Applies the reservation, pickup, and delivery rules. */
 final class DonationLifecycle {
     private static final Duration CONFIRMATION_WINDOW = Duration.ofMinutes(15);
+    private static final Duration ORGANIZATION_ASSIGNMENT_WINDOW = Duration.ofMinutes(9);
+    private static final Duration RESTAURANT_REQUEST_WINDOW = Duration.ofMinutes(8);
+
+    void requestReservation(Donation donation, Organization organization, AssignmentMode mode, LocalDateTime now) {
+        if (advanceDeadlines(donation, now) && donation.getStatus() == EXPIRED) {
+            return;
+        }
+        requireStatus(donation, AVAILABLE);
+        if (donation.getAssignmentMode() == AssignmentMode.RESTAURANT_DELIVER
+                && mode != AssignmentMode.RESTAURANT_DELIVER) {
+            throw new IllegalStateException("The restaurant must publish this donation for volunteer delivery.");
+        }
+        donation.setOrganizationId(organization.getId());
+        donation.setDropoffLocation(organization.getLocation());
+        donation.setAssignmentMode(mode);
+        donation.setAssignmentRequestedAt(now);
+        changeStatus(donation, PENDING_ASSIGNMENT, now);
+    }
+
+    boolean canAssignVolunteer(Donation donation, AssignmentMode mode, LocalDateTime now) {
+        if (advanceDeadlines(donation, now)) {
+            return false;
+        }
+        requireStatus(donation, PENDING_ASSIGNMENT);
+        if (donation.getAssignmentMode() != mode) {
+            throw new IllegalStateException("This reservation uses a different assignment method.");
+        }
+        return true;
+    }
+
+    void assignVolunteer(Donation donation, UUID volunteerId, LocalDateTime now) {
+        donation.setVolunteerId(volunteerId);
+        changeStatus(donation, RESERVED, now);
+    }
+
+    void acceptRestaurantDelivery(Donation donation, UUID organizationId, LocalDateTime now) {
+        requireActor(organizationId, donation.getOrganizationId());
+        requireStatus(donation, PENDING_ASSIGNMENT);
+        if (donation.getAssignmentMode() != AssignmentMode.RESTAURANT_DELIVER) {
+            throw new IllegalStateException("This reservation does not use restaurant delivery.");
+        }
+        if (!advanceDeadlines(donation, now)) {
+            changeStatus(donation, RESERVED, now);
+        }
+    }
+
+    void publishForVolunteerDelivery(Donation donation, UUID restaurantId, LocalDateTime now) {
+        requireActor(restaurantId, donation.getRestaurantId());
+        advanceDeadlines(donation, now);
+        if (donation.getStatus() == EXPIRED) {
+            return;
+        }
+        requireStatus(donation, AVAILABLE);
+        donation.setAssignmentMode(null);
+        donation.setUpdatedAt(now);
+    }
 
     void cancelReservation(Donation donation, UUID organizationId, LocalDateTime now) {
         requireActor(organizationId, donation.getOrganizationId());
@@ -21,13 +78,18 @@ final class DonationLifecycle {
             throw new IllegalStateException("Only a reservation before pickup can be cancelled.");
         }
 
-        boolean expired = status == EXPIRED || advanceDeadlines(donation, now);
+        LocalDateTime latestPickup = donation.getLatestPickupAt();
+        boolean expired = status == EXPIRED || (latestPickup != null && now.isAfter(latestPickup));
+        releaseReservation(donation, expired ? EXPIRED : AVAILABLE, now);
+    }
+
+    private static void releaseReservation(Donation donation, DonationStatus nextStatus, LocalDateTime now) {
         donation.setOrganizationId(null);
         donation.setVolunteerId(null);
         donation.setAssignmentMode(null);
         donation.setAssignmentRequestedAt(null);
         donation.setDropoffLocation(null);
-        changeStatus(donation, expired ? EXPIRED : AVAILABLE, now);
+        changeStatus(donation, nextStatus, now);
     }
 
     void confirmPickup(Donation donation, UUID actorId, LocalDateTime now) {
@@ -69,6 +131,18 @@ final class DonationLifecycle {
         if ((status == AVAILABLE || status == PENDING_ASSIGNMENT || status == RESERVED)
                 && latestPickup != null && now.isAfter(latestPickup)) {
             changeStatus(donation, EXPIRED, now);
+            return true;
+        }
+        LocalDateTime requestedAt = donation.getAssignmentRequestedAt();
+        Duration assignmentWindow = donation.getAssignmentMode() == AssignmentMode.RESTAURANT_DELIVER
+                ? RESTAURANT_REQUEST_WINDOW : ORGANIZATION_ASSIGNMENT_WINDOW;
+        if (status == PENDING_ASSIGNMENT && requestedAt != null
+                && !now.isBefore(requestedAt.plus(assignmentWindow))) {
+            boolean restaurantOffer = donation.getAssignmentMode() == AssignmentMode.RESTAURANT_DELIVER;
+            releaseReservation(donation, AVAILABLE, now);
+            if (restaurantOffer) {
+                donation.setAssignmentMode(AssignmentMode.RESTAURANT_DELIVER);
+            }
             return true;
         }
         if (status != IN_TRANSIT && status != AWAITING_CONFIRMATION && status != ON_HOLD) {
