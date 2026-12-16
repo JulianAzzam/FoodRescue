@@ -24,10 +24,65 @@ public class AuthenticationController {
                 : DatabaseAdapter.getInstance();
     }
 
-    public User login(String email, String password) { throw new UnsupportedOperationException(); }
     public void logout(UUID sessionId) { throw new UnsupportedOperationException(); }
-    public boolean validateCredentials(String email, String password) { throw new UnsupportedOperationException(); }
     public boolean validateSession(UUID sessionId) { throw new UnsupportedOperationException(); }
+
+    public User login(String email, String password) {
+
+        if (email == null || email.isBlank()
+                || password == null || password.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Email and password are required."
+            );
+        }
+
+        User user = findUserByEmail(email);
+
+        if (user == null || !PasswordHasher.verifyPassword(
+                password, user.getPasswordHash())) {
+
+            throw new IllegalArgumentException(
+                    "Invalid email or password."
+            );
+        }
+
+        switch (user.getAccountStatus()) {
+            case IN_PROGRESS -> throw new IllegalArgumentException(
+                    "Your account is awaiting administrator approval."
+            );
+
+            case REJECTED -> throw new IllegalArgumentException(
+                    "Your registration has been rejected."
+            );
+
+            case BLOCKED -> throw new IllegalArgumentException(
+                    "Your account has been blocked."
+            );
+
+            case ACCEPTED -> {
+                return user;
+            }
+
+            default -> throw new IllegalArgumentException(
+                    "Invalid account status."
+            );
+        }
+    }
+
+    public boolean validateCredentials(String email, String password) {
+
+        if (email == null || email.isBlank()
+                || password == null || password.isBlank()) {
+            return false;
+        }
+
+        User user = findUserByEmail(email);
+
+        return user != null && PasswordHasher.verifyPassword(
+                password,
+                user.getPasswordHash()
+        );
+    }
 
     public RegistrationResponse register(RegistrationForm form) {
 
