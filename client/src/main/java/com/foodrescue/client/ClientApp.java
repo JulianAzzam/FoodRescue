@@ -60,15 +60,8 @@ public class ClientApp extends Application {
         if (client == null || !client.isConnected()) return;
         try {
             UUID id = UUID.fromString(accountId.getText().strip());
-            var api = new DonationClient(client);
-            var view = role.getSelectionModel().getSelectedIndex() == 0
-                    ? DonationViews.restaurant(api, id) : DonationViews.organization(api, id);
-            donationWindow = new Stage();
-            donationWindow.initOwner(owner);
-            donationWindow.setTitle("FoodRescue • " + role.getValue());
-            donationWindow.setScene(new Scene(view, 1040, 720));
-            donationWindow.setMinWidth(900);
-            donationWindow.setMinHeight(550);
+            boolean restaurant = role.getSelectionModel().getSelectedIndex() == 0;
+            donationWindow = DonationViews.createWindow(owner, new DonationClient(client), id, restaurant);
             donationWindow.setOnHidden(event -> {
                 donationWindow = null;
                 donations.setDisable(client == null || !client.isConnected());

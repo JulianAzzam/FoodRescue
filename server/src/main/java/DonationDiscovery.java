@@ -1,38 +1,18 @@
 import com.foodrescue.common.*;
 import com.foodrescue.common.communication.DonationSearch;
 import com.foodrescue.common.communication.DonationSummary;
-import com.foodrescue.common.enums.AccountStatus;
-import com.foodrescue.common.enums.DonationStatus;
-import jakarta.persistence.EntityManager;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.TreeSet;
 
-/** Evaluates a search within one transaction, using one time for all deadlines. */
+/** Applies organization matching, filters, and ordering to available donations. */
 final class DonationDiscovery {
     private DonationDiscovery() { }
 
-    static List<Donation> available(EntityManager em, LocalDateTime now) {
-        return em.createQuery("""
-                select distinct d from Donation d join fetch d.items
-                where d.status = :available and d.latestPickupAt >= :now and d.expiresAt > :now
-                  and d.organizationId is null and d.originalPickupAt is null
-                order by d.latestPickupAt, d.id
-                """, Donation.class)
-                .setParameter("available", DonationStatus.AVAILABLE)
-                .setParameter("now", now)
-                .getResultList();
-    }
-
-    static List<DonationSummary> search(EntityManager em, DonationSearch search, LocalDateTime now) {
-        Organization org = em.find(Organization.class, search.organizationId());
-        if (org == null || org.getAccountStatus() != AccountStatus.ACCEPTED) {
-            throw new IllegalArgumentException("An approved organization is required");
-        }
-        return available(em, now).stream()
+    static List<DonationSummary> search(Organization org, List<Donation> available, DonationSearch search) {
+        return available.stream()
                 .map(d -> summarize(org, d))
                 .filter(row -> search.mode() == DonationSearch.Mode.ALL || row.matches())
                 .filter(row -> accepts(search, row))

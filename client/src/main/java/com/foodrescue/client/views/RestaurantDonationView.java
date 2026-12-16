@@ -19,6 +19,7 @@ import static com.foodrescue.client.views.DonationViews.*;
 public class RestaurantDonationView {
     @FXML private VBox form, menuRows;
     @FXML private Label status, total;
+    @FXML private String hintStyle;
     @FXML private Button publish;
     @FXML private TextField prepared, earliest, latest, expiry, minutes, condition, freshness, packaging, handling;
     @FXML private TextField place, latitude, longitude;
@@ -91,7 +92,7 @@ public class RestaurantDonationView {
         chosen.setStyle("-fx-font-weight: bold;");
         var info = new Label(Objects.toString(item.category(), "Other") + "   •   Allergens: "
                 + (item.allergens().isEmpty() ? "None listed" : String.join(", ", item.allergens())));
-        info.getStyleClass().add("hint");
+        info.setStyle(hintStyle);
         info.setWrapText(true);
         var description = new VBox(4, chosen, info);
         description.setMaxWidth(Double.MAX_VALUE);

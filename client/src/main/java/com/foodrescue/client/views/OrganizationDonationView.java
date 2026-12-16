@@ -22,6 +22,7 @@ public class OrganizationDonationView {
     @FXML private CheckBox descending;
     @FXML private TextField category, distance, min, max, from, until;
     @FXML private Label status;
+    @FXML private String sectionStyle, hintStyle, warningStyle, goodStyle;
     private DonationClient client;
     private UUID organizationId;
     private int selectionVersion;
@@ -116,7 +117,7 @@ public class OrganizationDonationView {
         Label label = new Label(value);
         label.setWrapText(true);
         label.setMinHeight(Label.USE_PREF_SIZE);
-        label.getStyleClass().add(style);
+        label.setStyle(style);
         details.getChildren().add(label);
     }
 
@@ -124,18 +125,18 @@ public class OrganizationDonationView {
         int version = ++selectionVersion;
         details.getChildren().clear();
         if (row == null) {
-            line("Select a donation to see details.", "hint");
+            line("Select a donation to see details.", hintStyle);
             return;
         }
-        line(fit(row), row.eligible() ? "good" : "warning");
-        row.restrictions().forEach(reason -> line(reason, "warning"));
-        row.preferenceMismatches().forEach(reason -> line("Preference • " + reason, "hint"));
-        line("Loading details…", "hint");
+        line(fit(row), row.eligible() ? goodStyle : warningStyle);
+        row.restrictions().forEach(reason -> line(reason, warningStyle));
+        row.preferenceMismatches().forEach(reason -> line("Preference • " + reason, hintStyle));
+        line("Loading details…", hintStyle);
         client.details(row.donationId()).whenCompleteAsync((donation, error) -> {
             if (version != selectionVersion) return;
             details.getChildren().removeLast();
             if (error != null) {
-                line("Cannot load details. Refresh the list.", "warning");
+                line("Cannot load details. Refresh the list.", warningStyle);
                 return;
             }
             showDetails(donation);
@@ -147,38 +148,38 @@ public class OrganizationDonationView {
                 || java.time.LocalDateTime.now().isAfter(d.latestPickupAt())
                 || !java.time.LocalDateTime.now().isBefore(d.expiresAt())) {
             details.getChildren().clear();
-            line("No longer available. Refresh the list.", "warning");
+            line("No longer available. Refresh the list.", warningStyle);
             return;
         }
-        line(String.format(Locale.ROOT, "Food • %.2f kg", d.totalWeightKg()), "section");
+        line(String.format(Locale.ROOT, "Food • %.2f kg", d.totalWeightKg()), sectionStyle);
         for (var item : d.items()) {
             var food = item.food();
-            line(item.quantity() + " × " + food.name() + " • " + item.unitWeightKg() + " kg each", "good");
-            line("Kosher: " + yes(food.kosher()) + "   /   Halal: " + yes(food.halal()), "hint");
-            line("Allergens: " + listed(food.allergens()), food.allergens().isEmpty() ? "hint" : "warning");
-            line("Ingredients: " + listed(food.ingredients()), "hint");
+            line(item.quantity() + " × " + food.name() + " • " + item.unitWeightKg() + " kg each", goodStyle);
+            line("Kosher: " + yes(food.kosher()) + "   /   Halal: " + yes(food.halal()), hintStyle);
+            line("Allergens: " + listed(food.allergens()), food.allergens().isEmpty() ? hintStyle : warningStyle);
+            line("Ingredients: " + listed(food.ingredients()), hintStyle);
         }
-        line("Pickup", "section");
+        line("Pickup", sectionStyle);
         var p = d.pickup();
         if (p != null) {
             line(Stream.of(p.label(), p.street(), p.city(), p.stateOrRegion(), p.postalCode(), p.country())
-                    .filter(s -> s != null && !s.isBlank()).collect(Collectors.joining(", ")), "detail");
-            line(p.latitude() + ", " + p.longitude(), "hint");
+                    .filter(s -> s != null && !s.isBlank()).collect(Collectors.joining(", ")), "");
+            line(p.latitude() + ", " + p.longitude(), hintStyle);
         }
-        if (d.earliestPickupAt() != null) line("From " + TIME.format(d.earliestPickupAt()), "detail");
-        line("By " + TIME.format(d.latestPickupAt()), "detail");
-        line("Consume by " + TIME.format(d.expiresAt()), "warning");
-        if (d.assignmentMode() != null) line(d.assignmentMode().name().replace('_', ' '), "hint");
-        if (d.maxDeliveryDuration() != null) line("Delivery limit: " + d.maxDeliveryDuration().toMinutes() + " min", "detail");
-        line("Handling", "section");
-        if (d.preparedAt() != null) line("Prepared " + TIME.format(d.preparedAt()), "detail");
-        if (d.storageRequirement() != null) line("Storage: " + d.storageRequirement(), "good");
-        line(d.foodCondition() + " • " + d.freshness(), "detail");
-        line("Packaging: " + d.packaging(), "detail");
-        line(d.handlingDeclaration(), "detail");
-        if (d.bringContainers()) line("Bring containers", "warning");
-        if (d.returnContainers()) line("Return containers after use", "warning");
-        line("Donation " + d.donationId(), "hint");
+        if (d.earliestPickupAt() != null) line("From " + TIME.format(d.earliestPickupAt()), "");
+        line("By " + TIME.format(d.latestPickupAt()), "");
+        line("Consume by " + TIME.format(d.expiresAt()), warningStyle);
+        if (d.assignmentMode() != null) line(d.assignmentMode().name().replace('_', ' '), hintStyle);
+        if (d.maxDeliveryDuration() != null) line("Delivery limit: " + d.maxDeliveryDuration().toMinutes() + " min", "");
+        line("Handling", sectionStyle);
+        if (d.preparedAt() != null) line("Prepared " + TIME.format(d.preparedAt()), "");
+        if (d.storageRequirement() != null) line("Storage: " + d.storageRequirement(), goodStyle);
+        line(d.foodCondition() + " • " + d.freshness(), "");
+        line("Packaging: " + d.packaging(), "");
+        line(d.handlingDeclaration(), "");
+        if (d.bringContainers()) line("Bring containers", warningStyle);
+        if (d.returnContainers()) line("Return containers after use", warningStyle);
+        line("Donation " + d.donationId(), hintStyle);
     }
 
     private static String yes(boolean value) { return value ? "Yes" : "No"; }

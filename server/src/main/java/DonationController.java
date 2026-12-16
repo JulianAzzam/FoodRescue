@@ -1,5 +1,6 @@
 import com.foodrescue.common.*;
 import com.foodrescue.common.enums.AccountStatus;
+import com.foodrescue.common.enums.DonationStatus;
 import com.foodrescue.common.communication.DonationMenuItem;
 import com.foodrescue.common.communication.DonationSearch;
 import com.foodrescue.common.communication.DonationSummary;
@@ -134,12 +135,31 @@ public class DonationController {
 
     /** Internal available inventory. Organization-facing searches must supply an approved account. */
     public List<Donation> getDonations() {
-        return database.get().execute(em -> DonationDiscovery.available(em, LocalDateTime.now()));
+        return database.get().execute(em -> availableDonations(em, LocalDateTime.now()));
     }
 
     public List<DonationSummary> discoverDonations(DonationSearch search) {
         if (search == null) throw new IllegalArgumentException("Search is required");
-        return database.get().execute(em -> DonationDiscovery.search(em, search, LocalDateTime.now()));
+        return database.get().execute(em -> {
+            LocalDateTime now = LocalDateTime.now();
+            Organization organization = em.find(Organization.class, search.organizationId());
+            if (organization == null || organization.getAccountStatus() != AccountStatus.ACCEPTED) {
+                throw new IllegalArgumentException("An approved organization is required");
+            }
+            return DonationDiscovery.search(organization, availableDonations(em, now), search);
+        });
+    }
+
+    private static List<Donation> availableDonations(EntityManager em, LocalDateTime now) {
+        return em.createQuery("""
+                select distinct d from Donation d join fetch d.items
+                where d.status = :available and d.latestPickupAt >= :now and d.expiresAt > :now
+                  and d.organizationId is null and d.originalPickupAt is null
+                order by d.latestPickupAt, d.id
+                """, Donation.class)
+                .setParameter("available", DonationStatus.AVAILABLE)
+                .setParameter("now", now)
+                .getResultList();
     }
 
     public Donation updateDonation(UUID donationId, Donation donation) { throw new UnsupportedOperationException(); }
