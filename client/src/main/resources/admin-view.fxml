@@ -4,7 +4,7 @@
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 
-<VBox xmlns="http://javafx.com/javafx/26"
+<VBox xmlns="http://javafx.com/javafx/21"
       xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="com.foodrescue.client.views.AdminView"
       prefWidth="900"
@@ -27,7 +27,8 @@
 
         <Region HBox.hgrow="ALWAYS"/>
 
-        <Button text="Logout"
+        <Button fx:id="logoutButton"
+                text="Logout"
                 onAction="#handleLogout"
                 style="-fx-padding: 8 20;"/>
 

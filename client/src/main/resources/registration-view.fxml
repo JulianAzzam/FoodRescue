@@ -84,7 +84,8 @@
             <Label fx:id="statusLabel"
                    wrapText="true"/>
 
-            <Button text="Back to Login"
+            <Button fx:id="backButton"
+                    text="Back to Login"
                     onAction="#handleBackToLogin"
                     maxWidth="Infinity"/>
 

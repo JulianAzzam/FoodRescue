@@ -33,7 +33,7 @@ public class AdminView {
     @FXML private Button detailsButton;
     @FXML private Button approveButton;
     @FXML private Button rejectButton;
-
+    @FXML private Button logoutButton;
     @FXML private Label statusLabel;
 
     public void setApp(ClientApp app) {
@@ -175,6 +175,7 @@ public class AdminView {
     private void setDecisionInProgress(boolean inProgress) {
         refreshButton.setDisable(inProgress);
         registrationTable.setDisable(inProgress);
+        logoutButton.setDisable(inProgress);
 
         if (inProgress) {
             detailsButton.setDisable(true);
@@ -323,6 +324,7 @@ public class AdminView {
         registrationTable.getSelectionModel().clearSelection();
         refreshButton.setDisable(true);
         registrationTable.setDisable(true);
+        logoutButton.setDisable(true);
 
         statusLabel.setText("Loading registration requests...");
 
@@ -331,6 +333,7 @@ public class AdminView {
                         Platform.runLater(() -> {
                             refreshButton.setDisable(false);
                             registrationTable.setDisable(false);
+                            logoutButton.setDisable(false);
 
                             if (failure != null) {
                                 statusLabel.setText(

@@ -36,6 +36,7 @@ public class RegistrationView {
 
     @FXML private Button registerButton;
     @FXML private Label statusLabel;
+    @FXML private Button backButton;
 
     public void setApp(ClientApp app) {
         this.app = app;
@@ -134,12 +135,15 @@ public class RegistrationView {
         );
 
         registerButton.setDisable(true);
+        backButton.setDisable(true);
         statusLabel.setText("Submitting registration...");
 
         app.getClient().send(request)
                 .whenComplete((response, failure) ->
                         Platform.runLater(() -> {
                             registerButton.setDisable(false);
+                            backButton.setDisable(false);
+                            backButton.setDisable(false);
 
                             if (failure != null) {
                                 statusLabel.setText(

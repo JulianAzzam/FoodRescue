@@ -12,8 +12,12 @@ import java.io.Serializable;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.logging.Logger;
+import java.util.logging.Level;
 
 public class RequestDispatcher {
+    private static final Logger LOGGER =
+            Logger.getLogger(RequestDispatcher.class.getName());
     private final MenuController menus;
     private final DonationController donations;
     private final IncidentController incidents;
@@ -178,6 +182,13 @@ public class RequestDispatcher {
             );
 
         } catch (RuntimeException failure) {
+            LOGGER.log(
+                    Level.SEVERE,
+                    "Unexpected error while processing request "
+                            + request.getRequestId(),
+                    failure
+            );
+
             return Response.failure(
                     request.getRequestId(),
                     "Request could not be completed."
