@@ -594,17 +594,17 @@ the window discards the sample data. No MySQL credentials are needed.
    latest pickup and a later consumption deadline.
 2. Enter a delivery duration in minutes, complete the food and storage fields
    and select **Publish donation**.
-3. Switch to **Organization**. Use **All available** and **Apply / Refresh**
-   to see mismatches. Filter by **Dessert** to see the sample nut restriction.
+3. Switch to **Organization** to browse all available donations. Filter by
+   **Dessert** and select **Apply / Refresh** to find the sample apple tart.
 4. To run the optional JavaFX integration check, pass `--check` to
    `DonationDemo` on a desktop with JavaFX support. Look for
    `Donation UI check passed`. This is separate from the Maven unit tests.
 
 For local development with MySQL, start the configured server, connect
-`ClientApp`, choose a role, enter an approved account UUID and select **Open donations**.
-Restaurants need a persisted menu. The UUID selector is for development only.
-Account approval checks do not authenticate the caller. Replace the selector
-with session identity when login is integrated.
+`ClientApp` and sign in with an approved account. Select **Create donation**
+on the restaurant dashboard or **Find donations** on the organization dashboard.
+Restaurants need a saved menu to create donations. Pickup can use the
+restaurant's saved address or an address or landmark entered for the donation.
 
 ## OCSF Communication
 Build all modules and run the socket integration tests:

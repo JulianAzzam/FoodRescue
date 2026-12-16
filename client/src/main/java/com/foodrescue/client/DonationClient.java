@@ -11,9 +11,11 @@ import java.util.concurrent.CompletableFuture;
 /** Typed asynchronous operations on the application's existing OCSF connection. */
 public final class DonationClient {
     private final FoodRescueClient connection;
+    private final UUID sessionId;
 
-    public DonationClient(FoodRescueClient connection) {
+    public DonationClient(FoodRescueClient connection, UUID sessionId) {
         this.connection = Objects.requireNonNull(connection);
+        this.sessionId = Objects.requireNonNull(sessionId);
     }
 
     public CompletableFuture<List<DonationMenuItem>> menu(UUID restaurantId) {
@@ -40,10 +42,16 @@ public final class DonationClient {
     }
 
     private CompletableFuture<Serializable> send(RequestType type, Serializable payload) {
-        return connection.send(new Request(type, payload)).thenApply(response -> {
-            if (!response.isSuccess()) throw new IllegalArgumentException(response.getError());
+        return connection.send(new Request(type, new AuthenticatedPayload(sessionId, payload))).thenApply(response -> {
+            if (!response.isSuccess()) throw new RequestRejectedException(response.getError());
             if (response.getPayload() == null) throw new IllegalStateException("Missing donation response");
             return response.getPayload();
         });
+    }
+
+    public static final class RequestRejectedException extends IllegalArgumentException {
+        private RequestRejectedException(String message) {
+            super(message);
+        }
     }
 }

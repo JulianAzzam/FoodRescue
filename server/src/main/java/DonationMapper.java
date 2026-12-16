@@ -21,7 +21,9 @@ final class DonationMapper {
         PickupLocation p = input.pickup();
         if (p != null) {
             Address address = new Address(p.street(), p.city(), p.stateOrRegion(), p.postalCode(), p.country());
-            draft.setPickupLocation(new Location(p.latitude(), p.longitude(), address, p.label()));
+            draft.setPickupLocation(p.hasCoordinates()
+                    ? new Location(p.latitude(), p.longitude(), address, p.label())
+                    : Location.addressOnly(address, p.label()));
         }
         draft.setAssignmentMode(input.assignmentMode());
         draft.setPreparedAt(input.preparedAt());
@@ -53,7 +55,9 @@ final class DonationMapper {
     private static PickupLocation pickup(Location location) {
         if (location == null) return null;
         Address address = location.getAddress();
-        return new PickupLocation(location.getLatitude(), location.getLongitude(), location.getLabel(),
+        boolean hasCoordinates = location.hasValidCoordinates();
+        return new PickupLocation(hasCoordinates ? location.getLatitude() : Double.NaN,
+                hasCoordinates ? location.getLongitude() : Double.NaN, location.getLabel(),
                 address == null ? null : address.getStreet(), address == null ? null : address.getCity(),
                 address == null ? null : address.getStateOrRegion(), address == null ? null : address.getPostalCode(),
                 address == null ? null : address.getCountry());

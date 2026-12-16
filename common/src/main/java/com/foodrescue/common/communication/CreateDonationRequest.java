@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
-/** A null pickup location selects the restaurant's registered location. */
+/** A null pickup location uses the restaurant's saved pickup point or registration address. */
 public record CreateDonationRequest(
         UUID restaurantId, List<Selection> items, PickupLocation pickup, AssignmentMode assignmentMode,
         LocalDateTime preparedAt, LocalDateTime earliestPickupAt, LocalDateTime latestPickupAt,

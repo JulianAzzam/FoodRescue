@@ -18,7 +18,7 @@ import static com.foodrescue.client.views.DonationViews.*;
 public class OrganizationDonationView {
     @FXML private VBox filters, details;
     @FXML private TableView<DonationSummary> results;
-    @FXML private ComboBox<String> mode, sort;
+    @FXML private ComboBox<String> sort;
     @FXML private CheckBox descending;
     @FXML private TextField category, distance, min, max, from, until;
     @FXML private Label status;
@@ -30,8 +30,6 @@ public class OrganizationDonationView {
             DonationSearch.Sort.CATEGORY, DonationSearch.Sort.QUANTITY, DonationSearch.Sort.LATEST_PICKUP);
 
     @FXML public void initialize() {
-        mode.getItems().setAll("Matching only", "All available");
-        mode.getSelectionModel().selectFirst();
         sort.getItems().setAll("Distance", "Category", "Quantity", "Latest pickup");
         sort.getSelectionModel().selectLast();
         results.setPlaceholder(new Label("No donations to display"));
@@ -69,15 +67,13 @@ public class OrganizationDonationView {
     @FXML private void reset() {
         for (TextField field : List.of(category, distance, min, max, from, until)) field.clear();
         descending.setSelected(false);
-        mode.getSelectionModel().selectFirst();
         sort.getSelectionModel().selectLast();
         refresh();
     }
 
     private DonationSearch query() {
         try {
-            return new DonationSearch(organizationId,
-                    mode.getSelectionModel().getSelectedIndex() == 0 ? DonationSearch.Mode.MATCHING : DonationSearch.Mode.ALL,
+            return new DonationSearch(organizationId, DonationSearch.Mode.ALL,
                     category.getText(), distance.getText().isBlank() ? null : Double.valueOf(distance.getText().strip()),
                     min.getText().isBlank() ? null : Long.valueOf(min.getText().strip()),
                     max.getText().isBlank() ? null : Long.valueOf(max.getText().strip()),
@@ -106,9 +102,9 @@ public class OrganizationDonationView {
                 return;
             }
             results.getItems().setAll(rows);
-            message(status, rows.isEmpty() ? "No results. Try All available or clear some filters."
+            message(status, rows.isEmpty() ? "No results. Try clearing some filters."
                     : rows.size() + (rows.size() == 1 ? " donation" : " donations") + "   •   "
-                    + mode.getValue() + "   •   Sorted by " + sort.getValue(), false);
+                    + "Sorted by " + sort.getValue(), false);
             if (!rows.isEmpty()) results.getSelectionModel().selectFirst();
         }, Platform::runLater);
     }
@@ -164,7 +160,7 @@ public class OrganizationDonationView {
         if (p != null) {
             line(Stream.of(p.label(), p.street(), p.city(), p.stateOrRegion(), p.postalCode(), p.country())
                     .filter(s -> s != null && !s.isBlank()).collect(Collectors.joining(", ")), "");
-            line(p.latitude() + ", " + p.longitude(), hintStyle);
+            if (p.hasCoordinates()) line(p.latitude() + ", " + p.longitude(), hintStyle);
         }
         if (d.earliestPickupAt() != null) line("From " + TIME.format(d.earliestPickupAt()), "");
         line("By " + TIME.format(d.latestPickupAt()), "");

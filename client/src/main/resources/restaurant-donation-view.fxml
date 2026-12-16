@@ -33,7 +33,7 @@
             </VBox>
             <VBox spacing="10" style="$cardStyle">
                 <Label text="Pickup and delivery" style="$sectionStyle"/>
-                <Label style="$hintStyle" wrapText="true" text="Use local time in YYYY-MM-DD HH:mm format. Pickup defaults to your registered restaurant location."/>
+                <Label style="$hintStyle" wrapText="true" text="Use local time in YYYY-MM-DD HH:mm format. Pickup defaults to your saved restaurant address."/>
                 <TilePane prefColumns="3" hgap="14" vgap="10" prefTileWidth="246">
                     <VBox spacing="4"><Label text="Prepared at (optional)"/><TextField fx:id="prepared" promptText="YYYY-MM-DD HH:mm"/></VBox>
                     <VBox spacing="4"><Label text="Earliest pickup (optional)"/><TextField fx:id="earliest" promptText="YYYY-MM-DD HH:mm"/></VBox>
@@ -42,12 +42,9 @@
                     <VBox spacing="4"><Label text="Max. delivery time (minutes)"/><TextField fx:id="minutes" promptText="e.g. 30"/></VBox>
                     <VBox spacing="4"><Label text="Delivery arrangement"/><ComboBox fx:id="assignment" maxWidth="Infinity"/></VBox>
                 </TilePane>
-                <CheckBox fx:id="custom" text="Use a different pickup point"/>
-                <HBox fx:id="coordinates" spacing="10" visible="${custom.selected}" managed="${custom.selected}">
-                    <TextField fx:id="place" promptText="Pickup address or landmark" HBox.hgrow="ALWAYS"/>
-                    <TextField fx:id="latitude" promptText="Latitude" prefWidth="130"/>
-                    <TextField fx:id="longitude" promptText="Longitude" prefWidth="130"/>
-                </HBox>
+                <CheckBox fx:id="custom" text="Enter pickup point"/>
+                <TextField fx:id="place" promptText="Pickup address or landmark"
+                           visible="${custom.selected}" managed="${custom.selected}"/>
             </VBox>
             <VBox spacing="10" style="$cardStyle">
                 <Label text="Food and storage" style="$sectionStyle"/>

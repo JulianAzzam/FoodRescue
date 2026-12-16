@@ -88,20 +88,8 @@ public class RequestDispatcher {
                 }
                 case GET_MENU -> menus.getMenu(requireId(request));
                 case GET_MENU_ITEM -> menus.getMenuItem(requireId(request));
-                case GET_DONATION_MENU -> donations.getDonationMenu(requireId(request));
-                case CREATE_DONATION -> {
-                    if (!(request.getPayload() instanceof CreateDonationRequest input)) {
-                        throw new IllegalArgumentException("Donation request required");
-                    }
-                    yield DonationMapper.details(donations.createDonation(DonationMapper.draft(input)));
-                }
-                case GET_DONATION -> DonationMapper.details(donations.getDonation(requireId(request)));
-                case GET_DONATIONS -> {
-                    if (!(request.getPayload() instanceof DonationSearch search)) {
-                        throw new IllegalArgumentException("Organization search required");
-                    }
-                    yield donations.discoverDonations(search);
-                }
+                case GET_DONATION_MENU, CREATE_DONATION, GET_DONATION, GET_DONATIONS ->
+                        dispatchDonation(request);
                 case GET_INCIDENT -> incidents.getIncident(requireId(request));
                 case GET_SETTINGS -> settings.getSettings(requireId(request));
                 case GET_USERS -> {
@@ -234,11 +222,51 @@ public class RequestDispatcher {
                             + request.getRequestId(),
                     failure
             );
-
+            failure.printStackTrace();
             return Response.failure(
                     request.getRequestId(),
                     "Request could not be completed."
             );
+        }
+    }
+
+    private Object dispatchDonation(Request request) {
+        var payload = requirePayload(request, AuthenticatedPayload.class);
+        User user = authentication.getSessionUser(payload.getSessionId());
+        UUID actor = user.getId();
+        return switch (request.getType()) {
+            case GET_DONATION_MENU -> {
+                Authorization.requireRole(user, UserRole.RESTAURANT);
+                requireDonationAccount(actor, requireData(payload, UUID.class));
+                yield donations.getDonationMenu(actor);
+            }
+            case CREATE_DONATION -> {
+                Authorization.requireRole(user, UserRole.RESTAURANT);
+                var draft = requireData(payload, CreateDonationRequest.class);
+                requireDonationAccount(actor, draft.restaurantId());
+                yield DonationMapper.details(donations.createDonation(DonationMapper.draft(draft)));
+            }
+            case GET_DONATION -> {
+                Authorization.requireRole(user, UserRole.ORGANIZATION);
+                var donation = donations.getDonation(requireData(payload, UUID.class));
+                if (donation.getOrganizationId() != null) {
+                    requireDonationAccount(actor, donation.getOrganizationId());
+                }
+                yield DonationMapper.details(donation);
+            }
+            case GET_DONATIONS -> {
+                Authorization.requireRole(user, UserRole.ORGANIZATION);
+                var search = requireData(payload, DonationSearch.class);
+                requireDonationAccount(actor, search.organizationId());
+                yield donations.discoverDonations(search);
+            }
+            default -> throw new IllegalArgumentException();
+        };
+    }
+
+    private static void requireDonationAccount(UUID actor, UUID accountId) {
+        if (!actor.equals(accountId)) {
+            throw new SecurityException();
         }
     }
 

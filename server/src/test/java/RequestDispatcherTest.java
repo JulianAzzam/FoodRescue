@@ -1,4 +1,5 @@
 import com.foodrescue.common.*;
+import com.foodrescue.common.communication.AuthenticatedPayload;
 import com.foodrescue.common.communication.DonationSearch;
 import com.foodrescue.common.communication.DonationSummary;
 import com.foodrescue.common.communication.Request;
@@ -16,6 +17,7 @@ class RequestDispatcherTest {
     @Test
     void routesRequestsToTheExistingControllers() {
         UUID id = UUID.randomUUID();
+        UUID session = UUID.randomUUID();
         AtomicReference<String> called = new AtomicReference<>();
         AtomicReference<UUID> received = new AtomicReference<>();
         RequestDispatcher dispatcher = new RequestDispatcher(
@@ -52,12 +54,19 @@ class RequestDispatcherTest {
                     @Override public List<User> getUsers() {
                         called.set("users"); return List.of();
                     }
+                }, new AuthenticationController() {
+                    @Override public User getSessionUser(UUID token) {
+                        assertEquals(session, token);
+                        return new Organization(id, null, null, "Test", null, null, null, null,
+                                null, null, null, null, null, List.of());
+                    }
                 });
         for (var route : java.util.Map.of(
                 RequestType.GET_MENU, "menu", RequestType.GET_MENU_ITEM, "item",
                 RequestType.GET_DONATION, "donation", RequestType.GET_INCIDENT, "incident",
                 RequestType.GET_SETTINGS, "settings").entrySet()) {
-            Request request = new Request(route.getKey(), id);
+            Request request = new Request(route.getKey(), route.getKey() == RequestType.GET_DONATION
+                    ? new AuthenticatedPayload(session, id) : id);
             Response response = dispatcher.dispatch(request);
             assertTrue(response.isSuccess());
             assertEquals(request.getRequestId(), response.getRequestId());
@@ -72,7 +81,8 @@ class RequestDispatcherTest {
         assertFalse(dispatcher.dispatch(new Request(RequestType.GET_DONATIONS, null)).isSuccess());
         var search = new DonationSearch(id, DonationSearch.Mode.MATCHING);
         received.set(null);
-        Response donations = dispatcher.dispatch(new Request(RequestType.GET_DONATIONS, search));
+        Response donations = dispatcher.dispatch(new Request(RequestType.GET_DONATIONS,
+                new AuthenticatedPayload(session, search)));
         assertTrue(donations.isSuccess());
         assertEquals(List.of(), donations.getPayload());
         assertEquals("donations", called.get());

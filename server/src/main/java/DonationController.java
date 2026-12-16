@@ -92,9 +92,15 @@ public class DonationController {
         if (draft.getStorageRequirement() == null) {
             throw new IllegalArgumentException("Storage requirement is missing");
         }
-        Location pickup = draft.getPickupLocation() == null ? owner.getLocation() : draft.getPickupLocation();
-        if (pickup == null || !pickup.hasValidCoordinates()) {
-            throw new IllegalArgumentException("Valid pickup location is required");
+        Location pickup = draft.getPickupLocation();
+        if (pickup == null) {
+            pickup = owner.getLocation();
+            if (!hasPickupPoint(pickup)) {
+                pickup = Location.addressOnly(owner.getAddress(), null);
+            }
+        }
+        if (!hasPickupPoint(pickup)) {
+            throw new IllegalArgumentException("Select Enter pickup point and enter an address or landmark.");
         }
         result.setPickupLocation(pickup);
         result.setEarliestPickupAt(earliest);
@@ -110,6 +116,13 @@ public class DonationController {
         result.setHandlingDeclaration(required(draft.getHandlingDeclaration(), "Handling declaration"));
         result.setBringContainers(Boolean.TRUE.equals(draft.getBringContainers()));
         result.setReturnContainers(Boolean.TRUE.equals(draft.getReturnContainers()));
+    }
+
+    private static boolean hasPickupPoint(Location pickup) {
+        return pickup != null && (pickup.hasValidCoordinates()
+                || (pickup.getLabel() != null && !pickup.getLabel().isBlank())
+                || (pickup.getAddress() != null && pickup.getAddress().getStreet() != null
+                        && !pickup.getAddress().getStreet().isBlank()));
     }
 
     private static String required(String value, String field) {

@@ -1,4 +1,3 @@
-import com.foodrescue.client.DonationClient;
 import com.foodrescue.client.FoodRescueClient;
 import com.foodrescue.client.views.DonationViews;
 import com.foodrescue.common.*;
@@ -37,23 +36,26 @@ public final class DonationDemo {
     }
 
     public static void main(String[] args) throws Exception {
+        boolean runCheck = List.of(args).contains("--check");
         try (var db = isolatedDatabase()) {
             var now = LocalDateTime.now().withNano(0);
+            var samplePickup = new Location(32.8, 34.99, null, "Carmel Cafe");
             var menu = new Menu(List.of(
                     new MenuItem(null, "Lentil soup", true, true, List.of(), List.of("Lentils", "Onions"), "Soup"),
                     new MenuItem(null, "Wholegrain rolls", true, true, List.of("Wheat"), List.of("Flour", "Yeast"), "Bakery"),
                     new MenuItem(null, "Apple tart", true, true, List.of("Nuts"), List.of("Apples", "Almonds"), "Dessert")
             ), true, true);
-            var restaurant = db.create(new Restaurant(null, "cafe@example.org", null, "Carmel Cafe", now, now,
-                    null, null, AccountStatus.ACCEPTED, new Location(32.8, 34.99, null, "Carmel Cafe"), menu));
-            var org = db.create(new Organization(null, "org@example.org", null, "Haifa Pantry", now, now,
+            var restaurant = db.create(new Restaurant(null, "cafe@example.org", DonationTestSession.HASH, "Carmel Cafe", now, now,
+                    null, null, AccountStatus.ACCEPTED, runCheck ? null : samplePickup, menu));
+            var org = db.create(new Organization(null, "org@example.org", DonationTestSession.HASH, "Haifa Pantry", now, now,
                     null, null, AccountStatus.ACCEPTED, new Location(32.81, 34.99, null, "Haifa Pantry"),
                     new Storage(null, 80, 5, true, false, 4),
-                    new OrganizationPreferences(List.of("Soup", "Bakery"), List.of("Nuts"), false, false, 10, null),
+                    OrganizationPreferences.unrestricted(),
                     null, new ArrayList<>()));
             var controller = new DonationController(() -> db);
             for (int i = 0; i < menu.getItems().size(); i++) {
                 var draft = Donation.draft(restaurant.getId());
+                draft.setPickupLocation(samplePickup);
                 draft.addItem(DonationItem.selection(menu.getItems().get(i).getId(), 6 + i * 2, 0.25));
                 draft.setLatestPickupAt(now.plusHours(i + 2));
                 draft.setExpiresAt(now.plusHours(i + 5));
@@ -65,26 +67,27 @@ public final class DonationDemo {
                 draft.setHandlingDeclaration("Kept sealed after preparation");
                 controller.createDonation(draft);
             }
-            var dispatcher = new RequestDispatcher(new MenuController(), controller, new IncidentController(),
-                    new SettingsController(), new AdminController());
+            var dispatcher = new RequestDispatcher(new MenuController(db), controller, new IncidentController(),
+                    new SettingsController(), new AdminController(), new AuthenticationController(db));
             try (var server = new FoodRescueServer("127.0.0.1", 0, dispatcher)) {
                 server.listen();
                 try (var connection = new FoodRescueClient("127.0.0.1", server.getPort())) {
                     connection.connect();
-                    var client = new DonationClient(connection);
+                    var publisherApi = DonationTestSession.client(connection, restaurant.getEmail());
+                    var readerApi = DonationTestSession.client(connection, org.getEmail());
                     Platform.startup(() -> Platform.setImplicitExit(false));
                     try {
                         var closed = new CountDownLatch(1);
                         var task = new FutureTask<>(() -> {
-                            Parent publisher = DonationViews.restaurant(client, restaurant.getId());
-                            Parent reader = DonationViews.organization(client, org.getId());
+                            Parent publisher = DonationViews.restaurant(publisherApi, restaurant.getId());
+                            Parent reader = DonationViews.organization(readerApi, org.getId());
                             var tabs = new TabPane(new Tab("Restaurant", publisher), new Tab("Organization", reader));
                             tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
                             tabs.getSelectionModel().selectedIndexProperty().addListener((obs, before, after) -> {
                                 if (after.intValue() == 1) ((javafx.scene.control.Button) reader.lookup("#search")).fire();
                             });
                             var scene = new Scene(tabs, 1050, 720);
-                            if (!List.of(args).contains("--check")) {
+                            if (!runCheck) {
                                 Stage window = new Stage();
                                 window.setTitle("FoodRescue • Sample accounts • Temporary data");
                                 window.setScene(scene);
@@ -97,7 +100,7 @@ public final class DonationDemo {
                         });
                         Platform.runLater(task);
                         TabPane tabs = task.get(20, TimeUnit.SECONDS);
-                        if (List.of(args).contains("--check")) DonationUiCheck.run(tabs);
+                        if (runCheck) DonationUiCheck.run(tabs, server.getPort());
                         else closed.await();
                     } finally {
                         Platform.exit();

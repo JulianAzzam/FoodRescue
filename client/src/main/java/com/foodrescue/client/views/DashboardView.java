@@ -57,6 +57,9 @@ public class DashboardView {
         if (role == UserRole.RESTAURANT) {
             actionsContainer.getChildren().add(
                     actionButton("Manage my menu", () -> app.showMenuView()));   // DEV-05
+            actionsContainer.getChildren().add(actionButton("Create donation", app::showDonations));
+        } else if (role == UserRole.ORGANIZATION) {
+            actionsContainer.getChildren().add(actionButton("Find donations", app::showDonations));
         }
     }
 

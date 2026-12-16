@@ -36,7 +36,7 @@ public class DonationItem extends FoodItem {
     /** Weight of one unit, in kilograms. */
     private double weightKg;
     private String category;
-    @Column(name = "source_menu_item_id", columnDefinition = "binary(16)")
+    @Column(name = "source_menu_item_id", columnDefinition = "char(36)")
     private UUID sourceMenuItemId;
 
     public UUID getSourceMenuItemId() { return sourceMenuItemId; }
