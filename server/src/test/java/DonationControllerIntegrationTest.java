@@ -185,18 +185,21 @@ class DonationControllerIntegrationTest {
         UUID blocked = restaurant(AccountStatus.BLOCKED).getId();
         try (var server = startServer(); var client = new FoodRescueClient("127.0.0.1", server.getPort())) {
             client.connect();
-            for (var request : List.of(
-                    new Request(RequestType.CREATE_DONATION, "wrong type"),
-                    new Request(RequestType.CREATE_DONATION, publication(itemId, 0, null)),
-                    new Request(RequestType.CREATE_DONATION, publication(UUID.randomUUID(), 1, null)),
-                    new Request(RequestType.GET_DONATION, UUID.randomUUID()),
-                    new Request(RequestType.GET_DONATIONS, new DonationSearch(owner.getId(), Mode.ALL)),
-                    new Request(RequestType.GET_DONATION_MENU, blocked))) {
+            for (var testCase : List.of(
+                    Map.entry(new Request(RequestType.CREATE_DONATION, "wrong type"), "Donation request required"),
+                    Map.entry(new Request(RequestType.CREATE_DONATION, publication(itemId, 0, null)), "Quantity must be positive"),
+                    Map.entry(new Request(RequestType.CREATE_DONATION, publication(UUID.randomUUID(), 1, null)),
+                            "Duplicate item or item outside the restaurant menu"),
+                    Map.entry(new Request(RequestType.GET_DONATION, UUID.randomUUID()), "Donation not found"),
+                    Map.entry(new Request(RequestType.GET_DONATIONS, new DonationSearch(owner.getId(), Mode.ALL)),
+                            "An approved organization is required"),
+                    Map.entry(new Request(RequestType.GET_DONATION_MENU, blocked), "Restaurant must be approved"))) {
+                var request = testCase.getKey();
                 var response = client.send(request).get(5, TimeUnit.SECONDS);
                 assertEquals(request.getRequestId(), response.getRequestId());
                 assertFalse(response.isSuccess());
                 assertNull(response.getPayload());
-                assertEquals("Invalid request payload.", response.getError());
+                assertEquals(testCase.getValue(), response.getError());
             }
             var api = new DonationClient(client);
             assertThrows(ExecutionException.class, () -> api.details(UUID.randomUUID()).get(5, TimeUnit.SECONDS));

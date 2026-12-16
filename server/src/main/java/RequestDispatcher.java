@@ -234,7 +234,7 @@ public class RequestDispatcher {
                             + request.getRequestId(),
                     failure
             );
-
+            failure.printStackTrace();
             return Response.failure(
                     request.getRequestId(),
                     "Request could not be completed."
