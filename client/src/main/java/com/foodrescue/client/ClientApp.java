@@ -15,6 +15,11 @@ import com.foodrescue.client.views.LoginView;
 import com.foodrescue.common.communication.LoginResponse;
 import com.foodrescue.client.views.RegistrationView;
 import com.foodrescue.client.views.AdminView;
+import com.foodrescue.common.communication.AuthenticatedPayload;
+import com.foodrescue.common.communication.Request;
+import com.foodrescue.common.communication.RequestType;
+import javafx.application.Platform;
+import javafx.scene.control.Alert;
 
 public class ClientApp extends Application {
     private final TextField host = new TextField(System.getenv().getOrDefault("SERVER_HOST", "localhost"));
@@ -222,6 +227,64 @@ public class ClientApp extends Application {
 
     public void clearSession() {
         this.currentSession = null;
+    }
+
+    public void logout() {
+        if (currentSession == null) {
+            showLoginView();
+            return;
+        }
+
+        AuthenticatedPayload payload = new AuthenticatedPayload(
+                currentSession.getSessionId(),
+                null
+        );
+
+        Request request = new Request(
+                RequestType.LOGOUT,
+                payload
+        );
+
+        Scene activeScene = stage.getScene();
+        activeScene.getRoot().setDisable(true);
+
+        getClient().send(request)
+                .whenComplete((response, failure) ->
+                        Platform.runLater(() -> {
+                            activeScene.getRoot().setDisable(false);
+
+                            if (currentSession == null
+                                    || stage.getScene() != activeScene) {
+                                return;
+                            }
+
+                            if (failure != null) {
+                                showLogoutError(
+                                        "Could not communicate with the server."
+                                );
+                                return;
+                            }
+
+                            if (!response.isSuccess()) {
+                                showLogoutError(response.getError());
+                                return;
+                            }
+
+                            currentSession = null;
+                            showLoginView();
+                        })
+                );
+    }
+
+    private void showLogoutError(String message) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+
+        alert.initOwner(stage);
+        alert.setTitle("Logout Failed");
+        alert.setHeaderText("Could not complete logout.");
+        alert.setContentText(message);
+
+        alert.showAndWait();
     }
 
     public static void main(String[] args) {

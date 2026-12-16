@@ -1,35 +1,40 @@
 package com.foodrescue.client.views;
 
-import com.foodrescue.common.enums.UserRole;
-import javafx.fxml.FXML;
-import javafx.scene.control.PasswordField;
-import javafx.scene.control.TextField;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
 import com.foodrescue.client.ClientApp;
 import com.foodrescue.common.communication.Request;
 import com.foodrescue.common.communication.RequestType;
 import com.foodrescue.common.communication.Response;
 import com.foodrescue.common.communication.LoginRequest;
-import javafx.application.Platform;
 import com.foodrescue.common.communication.LoginResponse;
+import com.foodrescue.common.enums.UserRole;
+
+import javafx.application.Platform;
+import javafx.fxml.FXML;
+import javafx.scene.control.PasswordField;
+import javafx.scene.control.TextField;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 
 public class LoginView {
+
+    private ClientApp app;
+
     @FXML private TextField emailField;
     @FXML private PasswordField passwordField;
     @FXML private Button loginButton;
     @FXML private Label statusLabel;
+    @FXML private Button registerButton;
 
-    public void initialize() { }
-    @FXML
-    public void handleOpenRegistration() {
-        app.showRegistrationView();
+    public void initialize() {
     }
-
-    private ClientApp app;
 
     public void setApp(ClientApp app) {
         this.app = app;
+    }
+
+    @FXML
+    public void handleOpenRegistration() {
+        app.showRegistrationView();
     }
 
     @FXML
@@ -48,12 +53,14 @@ public class LoginView {
         );
 
         loginButton.setDisable(true);
+        registerButton.setDisable(true);
         statusLabel.setText("Logging in...");
 
         app.getClient().send(request)
                 .whenComplete((response, failure) ->
                         Platform.runLater(() -> {
                             loginButton.setDisable(false);
+                            registerButton.setDisable(false);
 
                             if (failure != null) {
                                 statusLabel.setText(
@@ -80,6 +87,7 @@ public class LoginView {
 
         app.setCurrentSession(login);
         passwordField.clear();
+
         if (login.getRole() == UserRole.ADMIN) {
             app.showAdminView();
             return;
@@ -89,6 +97,12 @@ public class LoginView {
                 "Welcome, " + login.getName() + " (" + login.getRole() + ")"
         );
 
-        loginButton.setDisable(true);
+        emailField.setDisable(true);
+        passwordField.setDisable(true);
+        registerButton.setDisable(true);
+
+        loginButton.setText("Logout");
+        loginButton.setOnAction(event -> app.logout());
+        loginButton.setDisable(false);
     }
 }

@@ -49,8 +49,10 @@
 
     <Label text="Don't have an account?"/>
 
-    <Button text="Register"
+    <Button fx:id="registerButton"
+            text="Register"
             onAction="#handleOpenRegistration"
             maxWidth="Infinity"/>
+
 
 </VBox>

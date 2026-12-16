@@ -18,10 +18,20 @@
         <Insets top="24" right="28" bottom="24" left="28"/>
     </padding>
 
-    <Label text="FoodRescue"
-           style="-fx-font-size: 26;
+    <HBox alignment="CENTER_LEFT" spacing="10">
+
+        <Label text="FoodRescue"
+               style="-fx-font-size: 26;
                   -fx-font-weight: bold;
                   -fx-text-fill: #23764b;"/>
+
+        <Region HBox.hgrow="ALWAYS"/>
+
+        <Button text="Logout"
+                onAction="#handleLogout"
+                style="-fx-padding: 8 20;"/>
+
+    </HBox>
 
     <Label text="Administrator Dashboard"
            style="-fx-font-size: 20;

@@ -377,6 +377,11 @@ public class AdminView {
         updateActionButtons();
     }
 
+    @FXML
+    public void handleLogout() {
+        app.logout();
+    }
+
     private void updateActionButtons() {
         boolean noSelection =
                 registrationTable.getSelectionModel()
