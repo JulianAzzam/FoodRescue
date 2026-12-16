@@ -252,6 +252,11 @@ public class AuthenticationController {
             throw new IllegalArgumentException("Invalid session.");
         }
 
-        return user;
+        User current = getDatabase().read(User.class, user.getId());
+        if (current == null || current.getAccountStatus() != AccountStatus.ACCEPTED) {
+            sessions.remove(sessionId, user);
+            throw new IllegalArgumentException("Invalid session.");
+        }
+        return current;
     }
 }

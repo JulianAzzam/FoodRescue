@@ -52,6 +52,12 @@ public class Location {
         return 2 * 6371.0088 * Math.asin(Math.sqrt(Math.min(1, a)));
     }
 
+    /** DEV-06 accepts a restaurant address or landmark without GPS coordinates. */
+    public boolean hasPickupPoint() {
+        return hasValidCoordinates() || (label != null && !label.isBlank())
+                || (address != null && address.getStreet() != null && !address.getStreet().isBlank());
+    }
+
     public boolean hasValidCoordinates() {
         return latitude != null && longitude != null && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
     }

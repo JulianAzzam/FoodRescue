@@ -54,6 +54,9 @@ public class DashboardView {
 
         // The actions each role can open from its dashboard
         actionsContainer.getChildren().clear();
+        if (role != UserRole.RESTAURANT) {
+            actionsContainer.getChildren().add(actionButton("Incident management", app::openIncidents));
+        }
         if (role == UserRole.RESTAURANT) {
             actionsContainer.getChildren().add(
                     actionButton("Manage my menu", () -> app.showMenuView()));   // DEV-05

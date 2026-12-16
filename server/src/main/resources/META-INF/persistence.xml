@@ -14,6 +14,9 @@
         <class>com.foodrescue.common.MenuItem</class>
         <class>com.foodrescue.common.DonationItem</class>
         <class>com.foodrescue.common.Donation</class>
+        <class>com.foodrescue.common.Incident</class>
+        <class>com.foodrescue.common.AdministrativeDecision</class>
+        <class>com.foodrescue.common.TransportHandover</class>
         <class>com.foodrescue.common.Storage</class>
         <class>com.foodrescue.common.Vehicle</class>
         <class>com.foodrescue.common.FoodItem</class>

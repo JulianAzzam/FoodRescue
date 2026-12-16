@@ -27,6 +27,7 @@
 
         <Region HBox.hgrow="ALWAYS"/>
 
+        <Button text="Incident management" onAction="#handleIncidents"/>
         <Button fx:id="logoutButton"
                 text="Logout"
                 onAction="#handleLogout"

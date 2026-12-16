@@ -41,6 +41,13 @@ public class Donation {
     @Column(name = "volunteer_id", columnDefinition = "char(36)")
     private UUID volunteerId;
 
+    // Fresh reservation token, then the latest handover ID. Retain after transfer to reject replays.
+    @Column(columnDefinition = "char(36)")
+    private UUID transportAttemptId;
+
+    public UUID getTransportAttemptId() { return transportAttemptId; }
+    public void setTransportAttemptId(UUID id) { transportAttemptId = id; }
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "volunteer_id", insertable = false, updatable = false)
     private Volunteer volunteer;
@@ -171,7 +178,15 @@ public class Donation {
         }
     }
     public DonationStatus getStatus() { return status; }
-    public void setStatus(DonationStatus status) { this.status = status; }
+    public void setStatus(DonationStatus status) {
+        // Restoring a blocked pending reservation resumes the same assignment window.
+        if (status == DonationStatus.AVAILABLE || status == DonationStatus.EXPIRED
+                || (status == DonationStatus.PENDING_ASSIGNMENT && this.status != DonationStatus.BLOCKED)) {
+            // Release, expiry and new assignment invalidate the pointer. Incident history remains in its own rows.
+            transportAttemptId = null;
+        }
+        this.status = status;
+    }
     public AssignmentMode getAssignmentMode() { return assignmentMode; }
     public void setAssignmentMode(AssignmentMode assignmentMode) { this.assignmentMode = assignmentMode; }
     public Location getPickupLocation() { return pickupLocation; }
@@ -217,8 +232,17 @@ public class Donation {
     public Boolean getReturnContainers() { return returnContainers; }
     public void setReturnContainers(Boolean returnContainers) { this.returnContainers = returnContainers; }
 
+    /** Treat weightKg as the unit weight of each donation item. */
     public double totalWeightKg() {
-        return items.stream().mapToDouble(item -> item.getQuantity() * item.getWeightKg()).sum();
+        double total = 0;
+        for (DonationItem item : items) {
+            if (item.getQuantity() <= 0 || !Double.isFinite(item.getWeightKg())
+                    || item.getWeightKg() <= 0) {
+                throw new IllegalStateException("Invalid donation quantity or weight.");
+            }
+            total += item.getQuantity() * item.getWeightKg();
+        }
+        return total;
     }
 
     public boolean isExpired() {

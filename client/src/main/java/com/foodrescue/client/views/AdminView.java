@@ -381,6 +381,11 @@ public class AdminView {
     }
 
     @FXML
+    public void handleIncidents() {
+        app.openIncidents();
+    }
+
+    @FXML
     public void handleLogout() {
         app.logout();
     }

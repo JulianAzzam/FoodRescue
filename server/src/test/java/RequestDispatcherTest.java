@@ -40,11 +40,7 @@ class RequestDispatcherTest {
                         called.set("donations"); received.set(search.organizationId()); return List.of();
                     }
                 },
-                new IncidentController() {
-                    @Override public Object getIncident(UUID value) {
-                        called.set("incident"); received.set(value); return null;
-                    }
-                },
+                new IncidentController(),
                 new SettingsController() {
                     @Override public User getSettings(UUID value) {
                         called.set("settings"); received.set(value); return null;
@@ -63,7 +59,7 @@ class RequestDispatcherTest {
                 });
         for (var route : java.util.Map.of(
                 RequestType.GET_MENU, "menu", RequestType.GET_MENU_ITEM, "item",
-                RequestType.GET_DONATION, "donation", RequestType.GET_INCIDENT, "incident",
+                RequestType.GET_DONATION, "donation",
                 RequestType.GET_SETTINGS, "settings").entrySet()) {
             Request request = new Request(route.getKey(), route.getKey() == RequestType.GET_DONATION
                     ? new AuthenticatedPayload(session, id) : id);
@@ -100,6 +96,26 @@ class RequestDispatcherTest {
         assertFalse(response.isSuccess());
         assertNull(response.getPayload());
         assertEquals("Request could not be completed.", response.getError());
+    }
+
+    @Test
+    void rejectsMissingMalformedAndImpersonatingIncidentPayloads() {
+        RequestDispatcher dispatcher = new RequestDispatcher();
+        var actor = new Admin(UUID.randomUUID(), "admin@test.com", "private", "Admin", null, null,
+                null, null, com.foodrescue.common.enums.AccountStatus.ACCEPTED);
+        for (RequestType type : java.util.EnumSet.range(RequestType.REPORT_TRANSPORTATION_INCIDENT,
+                RequestType.GET_DECISION_HISTORY)) {
+            Request malformed = new Request(type, "pretend actor");
+            assertEquals("Authentication required.", dispatcher.dispatch(malformed).getError());
+            assertEquals("Invalid request payload.", dispatcher.dispatch(malformed, actor).getError());
+            if (!List.of(RequestType.GET_REPLACEMENT_OFFERS, RequestType.GET_FOOD_SAFETY_REPORTS,
+                    RequestType.GET_MY_HANDOVERS, RequestType.GET_INCIDENT_DONATIONS).contains(type)) {
+                assertEquals("Invalid request payload.", dispatcher.dispatch(new Request(type, null), actor).getError());
+            }
+        }
+        actor.setAccountStatus(com.foodrescue.common.enums.AccountStatus.BLOCKED);
+        assertEquals("Authentication required.", dispatcher.dispatch(
+                new Request(RequestType.GET_FOOD_SAFETY_REPORTS, null), actor).getError());
     }
 
     @Test

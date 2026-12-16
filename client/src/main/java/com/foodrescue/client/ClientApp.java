@@ -1,6 +1,7 @@
 package com.foodrescue.client;
 import javafx.application.Application;
 import javafx.application.Platform;
+import com.foodrescue.client.views.IncidentView;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -29,6 +30,8 @@ public class ClientApp extends Application {
     private final TextField host = new TextField(System.getenv().getOrDefault("SERVER_HOST", "localhost"));
     private final TextField port = new TextField(System.getenv().getOrDefault("SERVER_PORT", "3000"));
     private final Button connect = new Button("Connect");
+    private Stage incidentWindow;
+    private final java.util.Set<Alert> notifications = new java.util.HashSet<>();
     private final Label status = new Label("Enter the server host and port.");
     private FoodRescueClient client;
     private volatile boolean stopped;
@@ -42,6 +45,9 @@ public class ClientApp extends Application {
         Label title = new Label("Connect to FoodRescue");
         title.setStyle("-fx-font-size: 24; -fx-font-weight: bold;");
         host.setPromptText("Server host");
+        host.setId("serverHost");
+        port.setId("serverPort");
+        connect.setId("connect");
         port.setPromptText("Server port");
         connect.setDefaultButton(true);
         connect.setMaxWidth(Double.MAX_VALUE);
@@ -57,6 +63,38 @@ public class ClientApp extends Application {
         stage.setScene(connectionScene);
         stage.setResizable(false);
         stage.show();
+    }
+
+    public void openIncidents() {
+        if (currentSession == null || client == null || !client.isConnected()
+                || currentSession.getRole() == com.foodrescue.common.enums.UserRole.RESTAURANT) return;
+        if (incidentWindow != null) {
+            incidentWindow.toFront();
+            return;
+        }
+        try {
+            var loader = new FXMLLoader(ClientApp.class.getResource("/incident-view.fxml"));
+            var window = new Stage();
+            window.initOwner(stage);
+            window.setTitle("FoodRescue — Incident management");
+            double height = Math.min(780, javafx.stage.Screen.getPrimary().getVisualBounds().getHeight() - 55);
+            window.setScene(new Scene(loader.load(), 1040, height));
+            window.setMinWidth(860);
+            window.setMinHeight(550);
+            IncidentView view = loader.getController();
+            view.setClient(client, currentSession);
+            window.setOnHidden(event -> {
+                view.dispose();
+                incidentWindow = null;
+            });
+            incidentWindow = window;
+            window.show();
+        } catch (IOException failure) {
+            Alert alert = new Alert(Alert.AlertType.ERROR, "Could not open incident management.");
+            alert.initOwner(stage);
+            alert.showAndWait();
+            System.getLogger(ClientApp.class.getName()).log(System.Logger.Level.ERROR, "Incident view", failure);
+        }
     }
 
     public void showDonations() {
@@ -92,6 +130,7 @@ public class ClientApp extends Application {
 
     private void connectOrDisconnect() {
         if (client != null) {
+            if (incidentWindow != null) incidentWindow.close();
             connect.setDisable(true);
             status.setText("Disconnecting…");
             FoodRescueClient current = client;
@@ -122,6 +161,17 @@ public class ClientApp extends Application {
                 disconnected(this, "Connection lost. Check the server and try again.");
             }
         };
+        candidate.addNotificationListener(message -> Platform.runLater(() -> {
+            if (client != candidate || currentSession == null
+                    || !currentSession.getUserId().equals(message.getRecipientId())) return;
+            Alert alert = new Alert(Alert.AlertType.INFORMATION, message.getText());
+            alert.initOwner(stage);
+            alert.initModality(javafx.stage.Modality.NONE);
+            notifications.add(alert);
+            alert.setOnHidden(event -> notifications.remove(alert));
+            alert.setHeaderText(message.getType().name().replace('_', ' '));
+            alert.show();
+        }));
         client = candidate;
         host.setDisable(true);
         port.setDisable(true);
@@ -153,6 +203,7 @@ public class ClientApp extends Application {
     private void disconnected(FoodRescueClient source, String message) {
         Platform.runLater(() -> {
             if (!stopped && client == source) {
+                if (incidentWindow != null) incidentWindow.close();
                 client = null;
                 host.setDisable(false);
                 port.setDisable(false);
@@ -310,11 +361,13 @@ public class ClientApp extends Application {
     }
 
     public void setCurrentSession(LoginResponse session) {
+        if (incidentWindow != null) incidentWindow.close();
+        java.util.List.copyOf(notifications).forEach(Alert::close);
         this.currentSession = session;
     }
 
     public void clearSession() {
-        this.currentSession = null;
+        setCurrentSession(null);
     }
 
     public void logout() {
@@ -358,7 +411,7 @@ public class ClientApp extends Application {
                                 return;
                             }
 
-                            currentSession = null;
+                            clearSession();
                             showLoginView();
                         })
                 );

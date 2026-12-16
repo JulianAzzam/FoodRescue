@@ -1,4 +1,9 @@
 import com.foodrescue.common.communication.Request;
+import com.foodrescue.common.communication.LoginResponse;
+import com.foodrescue.common.communication.RequestType;
+import com.foodrescue.common.enums.NotificationType;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import com.foodrescue.common.communication.Response;
 import ocsf.server.AbstractServer;
 import ocsf.server.ConnectionToClient;
@@ -15,6 +20,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class FoodRescueServer extends AbstractServer implements AutoCloseable {
     private static final System.Logger LOGGER = System.getLogger(FoodRescueServer.class.getName());
+    private final ScheduledExecutorService deadlineScheduler = Executors.newSingleThreadScheduledExecutor();
+    private final long deadlineCheckMillis = TimeUnit.SECONDS.toMillis(30);
+    private ScheduledFuture<?> deadlineCheck;
     private final String host;
     private final RequestDispatcher dispatcher;
     private final ExecutorService workers = Executors.newFixedThreadPool(
@@ -37,6 +45,30 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         if (host.isBlank() || port < 0 || port > 65535) {
             throw new IllegalArgumentException("Specify a bind host and a port between 0 and 65535.");
+        }
+    }
+
+    @Override
+    protected synchronized void serverStarted() {
+        if (!shuttingDown.get()) {
+            deadlineCheck = deadlineScheduler.scheduleWithFixedDelay(this::refreshDonationDeadlines,
+                    deadlineCheckMillis, deadlineCheckMillis, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    @Override
+    protected synchronized void serverStopped() {
+        if (deadlineCheck != null) {
+            deadlineCheck.cancel(false);
+            deadlineCheck = null;
+        }
+    }
+
+    private void refreshDonationDeadlines() {
+        try {
+            dispatcher.refreshDeadlines();
+        } catch (RuntimeException failure) {
+            LOGGER.log(System.Logger.Level.WARNING, "Could not refresh donation deadlines.", failure);
         }
     }
 
@@ -65,6 +97,12 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
                 Response response;
                 try {
                     response = dispatcher.dispatch(request);
+                    if (response.isSuccess() && request.getType() == RequestType.LOGIN
+                            && response.getPayload() instanceof LoginResponse login) {
+                        subscribe(client, login);
+                    } else if (response.isSuccess() && request.getType() == RequestType.LOGOUT) {
+                        unsubscribe(client);
+                    }
                 } catch (RuntimeException failure) {
                     response = Response.failure(request.getRequestId(), "Request could not be completed.");
                 }
@@ -73,6 +111,29 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
         } catch (RejectedExecutionException failure) {
             send(client, Response.failure(request.getRequestId(), "Server is shutting down."));
         }
+    }
+
+    // Subscribe only from the server-created login result. Clients cannot select a recipient.
+    private synchronized void subscribe(ConnectionToClient client, LoginResponse login) {
+        unsubscribe(client);
+        if (client.getInetAddress() == null) return;
+        dispatcher.publisher().subscribe(new UserSubscriber(login.getUserId(), new ConnectionChannel(client)) {
+            @Override protected boolean acceptsBroadcast(NotificationType type) { return false; }
+
+            @Override public boolean isInterestedIn(com.foodrescue.server.persistence.Notification event) {
+                return dispatcher.activeSession(login.getSessionId()) && super.isInterestedIn(event);
+            }
+        });
+    }
+
+    private synchronized void unsubscribe(ConnectionToClient client) {
+        dispatcher.publisher().unsubscribeIf(subscriber -> subscriber instanceof UserSubscriber user
+                && user.getChannel() instanceof ConnectionChannel channel && channel.getClient() == client);
+    }
+
+    @Override
+    protected synchronized void clientDisconnected(ConnectionToClient client) {
+        unsubscribe(client);
     }
 
     private void send(ConnectionToClient client, Response response) {
@@ -113,6 +174,7 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
             return;
         }
         stopListening();
+        deadlineScheduler.shutdownNow();
         workers.shutdown();
         try {
             if (!workers.awaitTermination(5, TimeUnit.SECONDS)) {
@@ -134,6 +196,7 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
     @Override
     protected void serverClosed() {
         shuttingDown.set(true);
+        deadlineScheduler.shutdownNow();
         workers.shutdownNow();
     }
 

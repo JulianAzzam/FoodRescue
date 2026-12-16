@@ -1,7 +1,13 @@
 import com.foodrescue.common.communication.CreateDonationRequest;
+import com.foodrescue.common.communication.DirectVolunteerAssignment;
+import com.foodrescue.common.communication.RestaurantDeliveryOffer;
+import com.foodrescue.common.enums.AssignmentMode;
 import com.foodrescue.common.communication.DonationSearch;
 import com.foodrescue.common.communication.Request;
 import com.foodrescue.common.communication.Response;
+import com.foodrescue.common.communication.RequestType;
+import com.foodrescue.common.communication.IncidentMessages.*;
+import com.foodrescue.common.enums.AccountStatus;
 import com.foodrescue.common.User;
 import com.foodrescue.common.communication.AuthenticatedPayload;
 import com.foodrescue.common.enums.UserRole;
@@ -77,9 +83,43 @@ public class RequestDispatcher {
 
     public Response dispatch(Request request) {
         Objects.requireNonNull(request, "request");
+        if (request.getType() == null) {
+            return Response.failure(request.getRequestId(), "Invalid request payload.");
+        }
+        boolean sessionRoute = switch (request.getType()) {
+            case PING, GET_MENU, GET_MENU_ITEM, GET_SETTINGS, GET_USERS,
+                 GET_DONATION_MENU, CREATE_DONATION, GET_DONATION, GET_DONATIONS,
+                 REGISTER, LOGIN, LOGOUT, GET_REGISTRATION_REQUESTS, APPROVE_REGISTRATION,
+                 REJECT_REGISTRATION, GET_MY_MENU, ADD_MENU_ITEM, UPDATE_MENU_ITEM,
+                 REMOVE_MENU_ITEM -> false;
+            default -> true;
+        };
+        if (sessionRoute) {
+            if (!(request.getPayload() instanceof AuthenticatedPayload payload)) {
+                return Response.failure(request.getRequestId(), "Authentication required.");
+            }
+            try {
+                User user = authentication.getSessionUser(payload.getSessionId());
+                return dispatch(new Request(request.getRequestId(), request.getType(), payload.getData()), user);
+            } catch (IllegalArgumentException | SecurityException invalidSession) {
+                return Response.failure(request.getRequestId(), "Authentication required.");
+            }
+        }
+        return route(request, null);
+    }
+
+    Response dispatch(Request request, User sessionUser) {
+        if (sessionUser == null) {
+            return Response.failure(request.getRequestId(), "Authentication required.");
+        }
+        return route(request, sessionUser);
+    }
+
+    private Response route(Request request, User sessionUser) {
         try {
-            if (request.getType() == null) {
-                throw new IllegalArgumentException();
+            UUID actor = sessionUser == null ? null : sessionUser.getId();
+            if (sessionUser != null && (actor == null || sessionUser.getAccountStatus() != AccountStatus.ACCEPTED)) {
+                return Response.failure(request.getRequestId(), "Authentication required.");
             }
             Object result = switch (request.getType()) {
                 case PING -> {
@@ -90,7 +130,119 @@ public class RequestDispatcher {
                 case GET_MENU_ITEM -> menus.getMenuItem(requireId(request));
                 case GET_DONATION_MENU, CREATE_DONATION, GET_DONATION, GET_DONATIONS ->
                         dispatchDonation(request);
-                case GET_INCIDENT -> incidents.getIncident(requireId(request));
+                case REQUEST_DIRECT_RESERVATION -> donations.claimDonation(requireId(request),
+                        actorId(sessionUser, UserRole.ORGANIZATION), AssignmentMode.ORGANIZATION_VOLUNTEER).getStatus();
+                case CANCEL_DONATION_RESERVATION -> donations.cancelDonation(
+                        requireId(request), actorId(sessionUser, UserRole.ORGANIZATION)).getStatus();
+                case REQUEST_OPEN_RESERVATION -> donations.claimDonation(requireId(request),
+                        actorId(sessionUser, UserRole.ORGANIZATION), AssignmentMode.OPEN_VOLUNTEER).getStatus();
+                case ACCEPT_OPEN_ASSIGNMENT -> donations.acceptVolunteerAssignment(requireId(request),
+                        actorId(sessionUser, UserRole.VOLUNTEER)).getStatus();
+                case CONFIRM_DONATION_PICKUP -> donations.confirmPickup(requireId(request),
+                        transporterId(sessionUser)).getStatus();
+                case CONFIRM_DONATION_ARRIVAL -> donations.confirmArrival(requireId(request),
+                        transporterId(sessionUser)).getStatus();
+                case CONFIRM_DONATION_RECEIPT -> donations.confirmReceipt(
+                        requireId(request), actorId(sessionUser, UserRole.ORGANIZATION)).getStatus();
+                case OFFER_RESTAURANT_DELIVERY -> {
+                    UUID restaurant = actorId(sessionUser, UserRole.RESTAURANT);
+                    if (!(request.getPayload() instanceof RestaurantDeliveryOffer offer)) {
+                        throw new IllegalArgumentException();
+                    }
+                    yield donations.requestRestaurantDelivery(offer.donationId(), restaurant, offer.organizationId()).getStatus();
+                }
+                case ACCEPT_RESTAURANT_DELIVERY -> donations.acceptRestaurantDelivery(
+                        requireId(request), actorId(sessionUser, UserRole.ORGANIZATION)).getStatus();
+                case PUBLISH_FOR_VOLUNTEER_DELIVERY -> donations.publishForVolunteerDelivery(requireId(request),
+                        actorId(sessionUser, UserRole.RESTAURANT)).getStatus();
+                case ASSIGN_DIRECT_VOLUNTEER -> {
+                    UUID owner = actorId(sessionUser, UserRole.ORGANIZATION);
+                    if (!(request.getPayload() instanceof DirectVolunteerAssignment assignment)) {
+                        throw new IllegalArgumentException();
+                    }
+                    yield donations.assignVolunteer(assignment.donationId(), owner, assignment.volunteerId()).getStatus();
+                }
+                case GET_INCIDENT -> IncidentMapper.details(incidents.getIncident(requireId(request), actor));
+                case REPORT_TRANSPORTATION_INCIDENT -> {
+                    var p = payload(request, Interruption.class);
+                    yield IncidentMapper.report(incidents.reportTransportationIncident(
+                            required(p.donationId()), actor, text(p.description()),
+                            p.point() == null ? null : IncidentMapper.location(p.point()), p.expectedAttemptId()));
+                }
+                case REPORT_TRANSPORTATION_DELAY -> {
+                    var p = payload(request, TransportReport.class);
+                    yield IncidentMapper.report(incidents.reportDelay(required(p.donationId()), actor, text(p.description())));
+                }
+                case GET_INCIDENT_DONATIONS -> {
+                    requireNoPayload(request);
+                    yield incidents.myDonations(actor);
+                }
+                case GET_MY_HANDOVERS -> {
+                    requireNoPayload(request);
+                    yield incidents.pendingPickups(actor);
+                }
+                case GET_ADMIN_DONATIONS -> admin.adminDonations(actor, payload(request, CaseList.class));
+                case GET_DONATION_REVIEW -> IncidentMapper.review(admin.inspectDonation(requireId(request), actor));
+                case WITHDRAW_REPLACEMENT -> IncidentMapper.handover(
+                        incidents.withdrawReplacement(requireId(request), actor));
+                case GET_TRANSPORTATION_INCIDENTS -> incidents.transportationIncidents(requireId(request), actor)
+                        .stream().map(IncidentMapper::transport).toList();
+                case GET_SUITABLE_REPLACEMENTS, OFFER_REPLACEMENT -> {
+                    var p = payload(request, Requirements.class);
+                    UUID handover = required(p.handoverId());
+                    yield request.getType() == RequestType.OFFER_REPLACEMENT
+                            ? incidents.offerReplacement(handover, actor, p.needsColdChain())
+                            : incidents.suitableReplacements(handover, actor, p.needsColdChain());
+                }
+                case ASSIGN_REPLACEMENT -> {
+                    var p = payload(request, Assignment.class);
+                    yield IncidentMapper.handover(incidents.assignReplacement(required(p.handoverId()), actor,
+                            required(p.replacementId()), p.needsColdChain()));
+                }
+                case GET_REPLACEMENT_OFFERS -> {
+                    requireNoPayload(request);
+                    yield incidents.availableOffers(actor).stream().map(IncidentMapper::offer).toList();
+                }
+                case ACCEPT_REPLACEMENT -> IncidentMapper.handover(incidents.acceptReplacement(requireId(request), actor));
+                case GET_HANDOVER_INFO -> IncidentMapper.pickup(incidents.getHandoverInfo(requireId(request), actor));
+                case CONFIRM_HANDOVER -> incidents.confirmHandover(requireId(request), actor);
+                case REPORT_FOOD_SAFETY_INCIDENT -> {
+                    var p = payload(request, SafetyReport.class);
+                    yield IncidentMapper.report(incidents.reportFoodSafetyIncident(required(p.donationId()),
+                            actor, text(p.problemType()), text(p.description())));
+                }
+                case GET_FOOD_SAFETY_INCIDENT -> IncidentMapper.details(incidents.getIncident(requireId(request), actor));
+                case GET_FOOD_SAFETY_REPORTS -> {
+                    requireNoPayload(request);
+                    yield incidents.getIncidents(actor).stream().map(IncidentMapper::report).toList();
+                }
+                case REVIEW_INCIDENT, RESOLVE_INCIDENT -> {
+                    var p = payload(request, Explanation.class);
+                    if (request.getType() == RequestType.REVIEW_INCIDENT) {
+                        incidents.reviewIncident(required(p.targetId()), actor, text(p.reason()));
+                    } else {
+                        incidents.resolveIncident(required(p.targetId()), actor, text(p.reason()));
+                    }
+                    yield p.targetId();
+                }
+                case BLOCK_DONATION, BLOCK_BY_DONATION -> {
+                    var p = payload(request, Explanation.class);
+                    UUID target = required(p.targetId());
+                    String reason = text(p.reason());
+                    yield IncidentMapper.decision(request.getType() == RequestType.BLOCK_DONATION
+                            ? admin.blockDonation(target, actor, reason) : admin.blockByDonation(target, actor, reason));
+                }
+                case UNBLOCK_DONATION, PERMANENTLY_CLOSE_DONATION -> {
+                    var p = payload(request, BlockDecision.class);
+                    if (p.blockId() <= 0) throw new IllegalArgumentException();
+                    UUID target = required(p.donationId());
+                    String reason = text(p.reason());
+                    yield IncidentMapper.decision(request.getType() == RequestType.UNBLOCK_DONATION
+                            ? admin.unblockDonation(target, actor, p.blockId(), reason)
+                            : admin.permanentlyCloseDonation(target, actor, p.blockId(), reason));
+                }
+                case GET_DECISION_HISTORY -> admin.getDecisionHistory(requireId(request), actor)
+                        .stream().map(IncidentMapper::decision).toList();
                 case GET_SETTINGS -> settings.getSettings(requireId(request));
                 case GET_USERS -> {
                     requireNoPayload(request);
@@ -192,7 +344,14 @@ public class RequestDispatcher {
                     yield null;
                 }
             };
-            return Response.success(request.getRequestId(), toPayload(result));
+            try {
+                return Response.success(request.getRequestId(), toPayload(result));
+            } catch (IllegalStateException unsupportedResult) {
+                return Response.failure(request.getRequestId(), "Request could not be completed.");
+            }
+        } catch (SecurityException failure) {
+            return Response.failure(request.getRequestId(), sessionUser == null
+                    ? "You do not have permission to perform this operation." : "Access denied.");
         } catch (UnsupportedOperationException failure) {
             return Response.failure(
                     request.getRequestId(),
@@ -200,6 +359,9 @@ public class RequestDispatcher {
             );
 
         } catch (IllegalArgumentException failure) {
+            if (sessionUser != null) {
+                return Response.failure(request.getRequestId(), "Invalid request payload.");
+            }
             String message = failure.getMessage();
 
             return Response.failure(
@@ -208,13 +370,9 @@ public class RequestDispatcher {
                             ? message
                             : "Invalid request payload."
             );
-
-        } catch (SecurityException failure) {
-            return Response.failure(
-                    request.getRequestId(),
-                    "You do not have permission to perform this operation."
-            );
-
+        } catch (IllegalStateException failure) {
+            return Response.failure(request.getRequestId(),
+                    "Operation unavailable. Refresh to check for a changed decision, assignment or deadline.");
         } catch (RuntimeException failure) {
             LOGGER.log(
                     Level.SEVERE,
@@ -228,6 +386,24 @@ public class RequestDispatcher {
                     "Request could not be completed."
             );
         }
+    }
+
+    private static UUID actorId(User user, UserRole role) {
+        Authorization.requireRole(user, role);
+        return user.getId();
+    }
+
+    private static UUID transporterId(User user) {
+        return Authorization.getUserRole(user) == UserRole.RESTAURANT
+                ? user.getId() : actorId(user, UserRole.VOLUNTEER);
+    }
+
+    MessagePublisher publisher() { return incidents.publisher(); }
+
+    boolean activeSession(UUID token) { return authentication.validateSession(token); }
+
+    void refreshDeadlines() {
+        donations.refreshActiveDonationDeadlines();
     }
 
     private Object dispatchDonation(Request request) {
@@ -268,6 +444,27 @@ public class RequestDispatcher {
         if (!actor.equals(accountId)) {
             throw new SecurityException();
         }
+    }
+
+    private static <T> T payload(Request request, Class<T> type) {
+        if (!type.isInstance(request.getPayload())) {
+            throw new IllegalArgumentException();
+        }
+        return type.cast(request.getPayload());
+    }
+
+    private static UUID required(UUID id) {
+        if (id == null) {
+            throw new IllegalArgumentException();
+        }
+        return id;
+    }
+
+    private static String text(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException();
+        }
+        return value;
     }
 
     private static UUID requireId(Request request) {

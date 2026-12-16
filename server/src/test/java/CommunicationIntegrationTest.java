@@ -68,12 +68,12 @@ class CommunicationIntegrationTest {
     }
 
     @Test
-    void reportsUnimplementedAndInvalidRequestsWithoutBreakingTheConnection() throws Exception {
+    void reportsUnauthenticatedAndInvalidRequestsWithoutBreakingTheConnection() throws Exception {
         start(new RequestDispatcher());
         FoodRescueClient client = connect();
-        Response unsupported = result(client.send(new Request(RequestType.GET_INCIDENT, UUID.randomUUID())));
-        assertFalse(unsupported.isSuccess());
-        assertEquals("Operation is not implemented.", unsupported.getError());
+        Response unauthenticated = result(client.send(new Request(RequestType.GET_INCIDENT, UUID.randomUUID())));
+        assertFalse(unauthenticated.isSuccess());
+        assertEquals("Authentication required.", unauthenticated.getError());
         Response invalid = result(client.send(new Request(RequestType.GET_MENU, "invalid")));
         assertFalse(invalid.isSuccess());
         assertEquals("Invalid request payload.", invalid.getError());
@@ -305,6 +305,25 @@ class CommunicationIntegrationTest {
         FoodRescueClient client = connect();
         Response failure = result(client.send(new Request(RequestType.GET_USERS, null)));
         assertEquals("Request could not be completed.", failure.getError());
+        assertTrue(result(client.send(new Request(RequestType.PING, null))).isSuccess());
+    }
+
+    @Test
+    void productionDispatcherRejectsActorIdsAndProtectedPayloads() throws Exception {
+        start(new RequestDispatcher());
+        FoodRescueClient client = connect();
+        UUID claimedAdmin = UUID.randomUUID();
+        for (Request request : List.of(new Request(RequestType.GET_FOOD_SAFETY_REPORTS, claimedAdmin),
+                new Request(RequestType.GET_REPLACEMENT_OFFERS, null),
+                new Request(RequestType.CONFIRM_HANDOVER, UUID.randomUUID()),
+                new Request(RequestType.BLOCK_DONATION,
+                        new com.foodrescue.common.communication.IncidentMessages.Explanation(claimedAdmin, "hold")))) {
+            Response response = result(client.send(request));
+            assertEquals(request.getRequestId(), response.getRequestId());
+            assertFalse(response.isSuccess());
+            assertEquals("Authentication required.", response.getError());
+            assertNull(response.getPayload());
+        }
         assertTrue(result(client.send(new Request(RequestType.PING, null))).isSuccess());
     }
 
