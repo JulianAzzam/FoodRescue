@@ -145,6 +145,7 @@ public class ClientApp extends Application {
                     }
                 });
             } catch (IOException failure) {
+                failure.printStackTrace();
                 disconnected(candidate, "Could not connect. Check the host, port and server.");
                 close(candidate);
             }

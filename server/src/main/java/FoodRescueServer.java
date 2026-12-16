@@ -3,6 +3,7 @@ import com.foodrescue.common.communication.Response;
 import ocsf.server.AbstractServer;
 import ocsf.server.ConnectionToClient;
 import com.foodrescue.server.persistence.DatabaseAdapter;
+import com.foodrescue.server.persistence.ServerConfiguration;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -29,8 +30,8 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
     private final AtomicBoolean shuttingDown = new AtomicBoolean();
 
     public FoodRescueServer() {
-        this(System.getenv().getOrDefault("SERVER_HOST", "localhost"),
-                Integer.parseInt(System.getenv().getOrDefault("SERVER_PORT", "3000")),
+        this(ServerConfiguration.getOrDefault("SERVER_HOST", "localhost"),
+                Integer.parseInt(ServerConfiguration.getOrDefault("SERVER_PORT", "3000")),
                 new RequestDispatcher());
     }
 
