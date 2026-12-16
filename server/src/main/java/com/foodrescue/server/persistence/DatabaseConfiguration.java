@@ -33,7 +33,7 @@ public final class DatabaseConfiguration {
     }
 
     private static String required(String name) {
-        String value = System.getenv(name);
+        String value = ServerConfiguration.get(name);
         if (value == null || value.isBlank()) {
             throw new IllegalStateException("Required environment variable is missing: " + name);
         }

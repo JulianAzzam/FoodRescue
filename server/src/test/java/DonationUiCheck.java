@@ -73,15 +73,7 @@ final class DonationUiCheck {
             assertTrue(button.isDisabled());
             return null;
         });
-        await("missing pickup address message", () ->
-                ((Label) form.lookup("#status")).getText().contains("Select Enter pickup point"));
-        fx(() -> {
-            ((CheckBox) form.lookup("#custom")).fire();
-            fill(form, "place", "Carmel Cafe");
-            ((Button) form.lookup("#publish")).fire();
-            return null;
-        });
-        await("publication with an address-only pickup point",
+        await("publication without a pickup address",
                 () -> ((Label) form.lookup("#status")).getText().startsWith("Published"));
         var results = fx(() -> {
             tabs.getSelectionModel().selectLast();
@@ -105,15 +97,17 @@ final class DonationUiCheck {
         System.out.println("Donation UI check passed");
     }
 
+    private static Button button(Node root, String label) {
+        return root.lookupAll(".button").stream().filter(Button.class::isInstance)
+                .map(Button.class::cast).filter(b -> label.equals(b.getText())).findFirst().orElse(null);
+    }
+
     private static void click(Stage stage, String label) throws Exception {
         await(label, () -> {
-            for (Node node : stage.getScene().getRoot().lookupAll(".button")) {
-                if (node instanceof Button button && label.equals(button.getText()) && !button.isDisabled()) {
-                    button.fire();
-                    return true;
-                }
-            }
-            return false;
+            var control = button(stage.getScene().getRoot(), label);
+            if (control == null || control.isDisabled()) return false;
+            control.fire();
+            return true;
         });
     }
 
@@ -145,6 +139,8 @@ final class DonationUiCheck {
         });
         try {
             click(stage, "Connect");
+            click(stage, "Register");
+            click(stage, "Back to Login");
             login(stage, "cafe@example.org");
             click(stage, "Manage my menu");
             await("saved menu items", () -> stage.getScene().lookup("#menuTable") instanceof TableView<?> table
@@ -170,12 +166,36 @@ final class DonationUiCheck {
                             && rows.lookupAll(".check-box").stream().anyMatch(node ->
                                     node instanceof CheckBox dish && "Carrot stew".equals(dish.getText())));
             click(stage, "Back to dashboard");
+            click(stage, "Deliveries");
+            click(stage, "Back to dashboard");
             click(stage, "Logout");
 
             login(stage, "org@example.org");
             click(stage, "Find donations");
             await("organization discovery results", () -> stage.getScene().lookup("#results") instanceof TableView<?> table
                     && !table.getItems().isEmpty());
+            click(stage, "Request an open volunteer");
+            await("reservation", () -> ((Label) stage.getScene().lookup("#status"))
+                    .getText().startsWith("Reservation started"));
+            click(stage, "Back to dashboard");
+            click(stage, "Reservations and deliveries");
+            await("cancel option", () -> button(stage.getScene().getRoot(), "Cancel reservation") != null);
+            click(stage, "Back to dashboard");
+            click(stage, "Logout");
+
+            login(stage, "driver@example.org");
+            click(stage, "Deliveries");
+            click(stage, "Accept open assignment");
+            click(stage, "Confirm pickup");
+            click(stage, "Confirm arrival");
+            awaitStatus(stage, "AWAITING_CONFIRMATION");
+            click(stage, "Back to dashboard");
+            click(stage, "Logout");
+
+            login(stage, "org@example.org");
+            click(stage, "Reservations and deliveries");
+            click(stage, "Confirm receipt");
+            awaitStatus(stage, "DELIVERED");
             click(stage, "Back to dashboard");
             click(stage, "Logout");
         } finally {
@@ -185,5 +205,10 @@ final class DonationUiCheck {
                 return null;
             });
         }
+    }
+
+    private static void awaitStatus(Stage stage, String status) throws Exception {
+        await(status, () -> stage.getScene().getRoot().lookupAll(".label").stream()
+                .anyMatch(node -> node instanceof Label label && label.getText() != null && label.getText().endsWith(status)));
     }
 }

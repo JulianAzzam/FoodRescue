@@ -2,6 +2,10 @@ import com.foodrescue.common.communication.CreateDonationRequest;
 import com.foodrescue.common.communication.DonationSearch;
 import com.foodrescue.common.communication.Request;
 import com.foodrescue.common.communication.Response;
+import com.foodrescue.common.communication.DirectVolunteerAssignment;
+import com.foodrescue.common.communication.RestaurantDeliveryOffer;
+import com.foodrescue.common.enums.AssignmentMode;
+
 import com.foodrescue.common.User;
 import com.foodrescue.common.communication.AuthenticatedPayload;
 import com.foodrescue.common.enums.UserRole;
@@ -75,6 +79,10 @@ public class RequestDispatcher {
         );
     }
 
+    void refreshDonationDeadlines() {
+        donations.refreshActiveDonationDeadlines();
+    }
+
     public Response dispatch(Request request) {
         Objects.requireNonNull(request, "request");
         try {
@@ -88,7 +96,11 @@ public class RequestDispatcher {
                 }
                 case GET_MENU -> menus.getMenu(requireId(request));
                 case GET_MENU_ITEM -> menus.getMenuItem(requireId(request));
-                case GET_DONATION_MENU, CREATE_DONATION, GET_DONATION, GET_DONATIONS ->
+                case GET_DONATION_MENU, CREATE_DONATION, GET_DONATION, GET_DONATIONS,
+                        GET_DELIVERY_WORKSPACE, REQUEST_DIRECT_RESERVATION, REQUEST_OPEN_RESERVATION,
+                        CANCEL_DONATION_RESERVATION, ASSIGN_DIRECT_VOLUNTEER, ACCEPT_OPEN_ASSIGNMENT,
+                        CONFIRM_DONATION_PICKUP, CONFIRM_DONATION_ARRIVAL, CONFIRM_DONATION_RECEIPT,
+                        OFFER_RESTAURANT_DELIVERY, ACCEPT_RESTAURANT_DELIVERY, PUBLISH_FOR_VOLUNTEER_DELIVERY ->
                         dispatchDonation(request);
                 case GET_INCIDENT -> incidents.getIncident(requireId(request));
                 case GET_SETTINGS -> settings.getSettings(requireId(request));
@@ -222,7 +234,6 @@ public class RequestDispatcher {
                             + request.getRequestId(),
                     failure
             );
-            failure.printStackTrace();
             return Response.failure(
                     request.getRequestId(),
                     "Request could not be completed."
@@ -233,21 +244,35 @@ public class RequestDispatcher {
     private Object dispatchDonation(Request request) {
         var payload = requirePayload(request, AuthenticatedPayload.class);
         User user = authentication.getSessionUser(payload.getSessionId());
+        UserRole role = Authorization.getUserRole(user);
         UUID actor = user.getId();
+        switch (request.getType()) {
+            case GET_DONATION_MENU, CREATE_DONATION, OFFER_RESTAURANT_DELIVERY, PUBLISH_FOR_VOLUNTEER_DELIVERY ->
+                    Authorization.requireRole(user, UserRole.RESTAURANT);
+            case GET_DONATIONS, GET_DONATION, REQUEST_DIRECT_RESERVATION, REQUEST_OPEN_RESERVATION,
+                    CANCEL_DONATION_RESERVATION, ASSIGN_DIRECT_VOLUNTEER, CONFIRM_DONATION_RECEIPT,
+                    ACCEPT_RESTAURANT_DELIVERY -> Authorization.requireRole(user, UserRole.ORGANIZATION);
+            case ACCEPT_OPEN_ASSIGNMENT -> Authorization.requireRole(user, UserRole.VOLUNTEER);
+            case CONFIRM_DONATION_PICKUP, CONFIRM_DONATION_ARRIVAL -> {
+                if (role != UserRole.RESTAURANT && role != UserRole.VOLUNTEER) throw new SecurityException();
+            }
+            case GET_DELIVERY_WORKSPACE -> {
+                return donations.workspace(user);
+            }
+            default -> throw new IllegalArgumentException();
+        }
+
         return switch (request.getType()) {
             case GET_DONATION_MENU -> {
-                Authorization.requireRole(user, UserRole.RESTAURANT);
                 requireDonationAccount(actor, requireData(payload, UUID.class));
                 yield donations.getDonationMenu(actor);
             }
             case CREATE_DONATION -> {
-                Authorization.requireRole(user, UserRole.RESTAURANT);
                 var draft = requireData(payload, CreateDonationRequest.class);
                 requireDonationAccount(actor, draft.restaurantId());
                 yield DonationMapper.details(donations.createDonation(DonationMapper.draft(draft)));
             }
             case GET_DONATION -> {
-                Authorization.requireRole(user, UserRole.ORGANIZATION);
                 var donation = donations.getDonation(requireData(payload, UUID.class));
                 if (donation.getOrganizationId() != null) {
                     requireDonationAccount(actor, donation.getOrganizationId());
@@ -255,10 +280,35 @@ public class RequestDispatcher {
                 yield DonationMapper.details(donation);
             }
             case GET_DONATIONS -> {
-                Authorization.requireRole(user, UserRole.ORGANIZATION);
                 var search = requireData(payload, DonationSearch.class);
                 requireDonationAccount(actor, search.organizationId());
                 yield donations.discoverDonations(search);
+            }
+            case REQUEST_DIRECT_RESERVATION -> donations.claimDonation(requireData(payload, UUID.class),
+                    actor, AssignmentMode.ORGANIZATION_VOLUNTEER).getStatus();
+            case CANCEL_DONATION_RESERVATION -> donations.cancelDonation(
+                    requireData(payload, UUID.class), actor).getStatus();
+            case REQUEST_OPEN_RESERVATION -> donations.claimDonation(requireData(payload, UUID.class),
+                    actor, AssignmentMode.OPEN_VOLUNTEER).getStatus();
+            case ACCEPT_OPEN_ASSIGNMENT -> donations.acceptVolunteerAssignment(requireData(payload, UUID.class),
+                    actor).getStatus();
+            case CONFIRM_DONATION_PICKUP -> donations.confirmPickup(requireData(payload, UUID.class),
+                    actor).getStatus();
+            case CONFIRM_DONATION_ARRIVAL -> donations.confirmArrival(requireData(payload, UUID.class),
+                    actor).getStatus();
+            case CONFIRM_DONATION_RECEIPT -> donations.confirmReceipt(
+                    requireData(payload, UUID.class), actor).getStatus();
+            case OFFER_RESTAURANT_DELIVERY -> {
+                var offer = requireData(payload, RestaurantDeliveryOffer.class);
+                yield donations.requestRestaurantDelivery(offer.donationId(), actor, offer.organizationId()).getStatus();
+            }
+            case ACCEPT_RESTAURANT_DELIVERY -> donations.acceptRestaurantDelivery(
+                    requireData(payload, UUID.class), actor).getStatus();
+            case PUBLISH_FOR_VOLUNTEER_DELIVERY -> donations.publishForVolunteerDelivery(requireData(payload, UUID.class),
+                    actor).getStatus();
+            case ASSIGN_DIRECT_VOLUNTEER -> {
+                var assignment = requireData(payload, DirectVolunteerAssignment.class);
+                yield donations.assignVolunteer(assignment.donationId(), actor, assignment.volunteerId()).getStatus();
             }
             default -> throw new IllegalArgumentException();
         };

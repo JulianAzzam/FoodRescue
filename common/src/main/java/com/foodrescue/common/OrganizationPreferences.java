@@ -65,11 +65,10 @@ public class OrganizationPreferences {
 
     public List<String> dietaryRestrictions(Donation donation) {
         if (donation == null || donation.getItems().isEmpty()) return List.of("Missing food details");
-        if (requireKosher == null || requireHalal == null) return List.of("Organization dietary settings unavailable");
         var reasons = new java.util.LinkedHashSet<String>();
         for (DonationItem item : donation.getItems()) {
-            if (requireKosher && !item.isKosher()) reasons.add("Kosher requirement unmet");
-            if (requireHalal && !item.isHalal()) reasons.add("Halal requirement unmet");
+            if (isRequireKosher() && !item.isKosher()) reasons.add("Kosher requirement unmet");
+            if (isRequireHalal() && !item.isHalal()) reasons.add("Halal requirement unmet");
             for (String allergen : item.getAllergens()) {
                 if (containsLabel(excludedAllergens, allergen)) reasons.add("Excluded allergen: " + allergen);
             }

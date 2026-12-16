@@ -600,11 +600,25 @@ the window discards the sample data. No MySQL credentials are needed.
    `DonationDemo` on a desktop with JavaFX support. Look for
    `Donation UI check passed`. This is separate from the Maven unit tests.
 
-For local development with MySQL, start the configured server, connect
-`ClientApp` and sign in with an approved account. Select **Create donation**
-on the restaurant dashboard or **Find donations** on the organization dashboard.
-Restaurants need a saved menu to create donations. Pickup can use the
-restaurant's saved address or an address or landmark entered for the donation.
+### Signed-in donation flow (DEV-06 and DEV-07)
+
+Connect ClientApp to the server and sign in with an approved account.
+Use **Back to dashboard** to switch screens and **Refresh** to see other users' actions.
+
+- Restaurants use **Manage my menu**, then **Create donation**. Pickup details are
+  optional. A custom address or landmark overrides the saved pickup point or registration address. Open **Deliveries**
+  to offer delivery to an organization or confirm departure and arrival.
+- Organizations use **Find donations** to reserve an eligible donation.
+  **Reservations and deliveries** lists offers and reservations. Assign an approved
+  member, accept restaurant delivery, cancel before pickup, or confirm receipt.
+  Missing preferences or storage do not block claims. Configured dietary and storage restrictions still apply.
+- Volunteers use **Deliveries** to accept open assignments and confirm pickup
+  and arrival for their assigned donations.
+
+The server checks the session, role and assignment. A still-valid cancelled
+reservation returns to the available list. Delivery requires both arrival and receipt.
+Existing databases must use CHAR(36) for donation_items.source_menu_item_id,
+consistent with the configured UUID mapping.
 
 ## OCSF Communication
 Build all modules and run the socket integration tests:

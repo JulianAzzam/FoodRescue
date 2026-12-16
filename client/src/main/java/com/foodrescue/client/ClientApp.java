@@ -2,6 +2,7 @@ package com.foodrescue.client;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import com.foodrescue.client.views.TransportDonationView;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -59,7 +60,7 @@ public class ClientApp extends Application {
         stage.show();
     }
 
-    public void showDonations() {
+    public void showDonations(boolean deliveries) {
         LoginResponse session = currentSession;
         if (session == null) {
             showLoginView();
@@ -69,7 +70,7 @@ public class ClientApp extends Application {
 
         var api = new DonationClient(client, session.getSessionId());
         try {
-            Parent content = switch (session.getRole()) {
+            Parent content = deliveries ? new TransportDonationView(api, session.getRole()) : switch (session.getRole()) {
                 case RESTAURANT -> DonationViews.restaurant(api, session.getUserId());
                 case ORGANIZATION -> DonationViews.organization(api, session.getUserId());
                 default -> throw new IllegalStateException("No donation screen for this account.");
@@ -79,7 +80,7 @@ public class ClientApp extends Application {
             BorderPane root = new BorderPane(content);
             root.setTop(back);
             BorderPane.setMargin(back, new Insets(8, 16, 8, 16));
-            stage.setTitle("FoodRescue — Donations");
+            stage.setTitle(deliveries ? "FoodRescue — Deliveries" : "FoodRescue — Donations");
             stage.setScene(new Scene(root, 1040, 720));
             stage.centerOnScreen();
         } catch (IOException failure) {
@@ -144,6 +145,7 @@ public class ClientApp extends Application {
                     }
                 });
             } catch (IOException failure) {
+                failure.printStackTrace();
                 disconnected(candidate, "Could not connect. Check the host, port and server.");
                 close(candidate);
             }

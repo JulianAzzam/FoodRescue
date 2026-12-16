@@ -34,6 +34,60 @@ public final class DonationClient {
         return list(RequestType.GET_DONATIONS, search, DonationSummary.class);
     }
 
+    public CompletableFuture<DeliveryWorkspace> workspace() {
+        return send(RequestType.GET_DELIVERY_WORKSPACE, null).thenApply(DeliveryWorkspace.class::cast);
+    }
+
+    public CompletableFuture<Response> requestDirectReservation(UUID donationId) {
+        return action(RequestType.REQUEST_DIRECT_RESERVATION, donationId);
+    }
+
+    public CompletableFuture<Response> cancelDonationReservation(UUID donationId) {
+        return action(RequestType.CANCEL_DONATION_RESERVATION, donationId);
+    }
+
+    public CompletableFuture<Response> requestOpenReservation(UUID donationId) {
+        return action(RequestType.REQUEST_OPEN_RESERVATION, donationId);
+    }
+
+    public CompletableFuture<Response> acceptOpenAssignment(UUID donationId) {
+        return action(RequestType.ACCEPT_OPEN_ASSIGNMENT, donationId);
+    }
+
+    public CompletableFuture<Response> confirmDonationPickup(UUID donationId) {
+        return action(RequestType.CONFIRM_DONATION_PICKUP, donationId);
+    }
+
+    public CompletableFuture<Response> confirmDonationArrival(UUID donationId) {
+        return action(RequestType.CONFIRM_DONATION_ARRIVAL, donationId);
+    }
+
+    public CompletableFuture<Response> confirmDonationReceipt(UUID donationId) {
+        return action(RequestType.CONFIRM_DONATION_RECEIPT, donationId);
+    }
+
+    public CompletableFuture<Response> offerRestaurantDelivery(UUID donationId, UUID organizationId) {
+        return action(RequestType.OFFER_RESTAURANT_DELIVERY,
+                new RestaurantDeliveryOffer(donationId, organizationId));
+    }
+
+    public CompletableFuture<Response> acceptRestaurantDelivery(UUID donationId) {
+        return action(RequestType.ACCEPT_RESTAURANT_DELIVERY, donationId);
+    }
+
+    public CompletableFuture<Response> publishForVolunteerDelivery(UUID donationId) {
+        return action(RequestType.PUBLISH_FOR_VOLUNTEER_DELIVERY, donationId);
+    }
+
+    public CompletableFuture<Response> assignDirectVolunteer(UUID donationId, UUID volunteerId) {
+        return action(RequestType.ASSIGN_DIRECT_VOLUNTEER,
+                new DirectVolunteerAssignment(donationId, volunteerId));
+    }
+
+    private CompletableFuture<Response> action(RequestType type, Serializable data) {
+        return connection.send(new Request(type, new AuthenticatedPayload(sessionId, data)));
+    }
+
     private <T> CompletableFuture<List<T>> list(RequestType type, Serializable payload, Class<T> element) {
         return send(type, payload).thenApply(value -> {
             if (!(value instanceof List<?> rows)) throw new IllegalStateException("Expected a list");
@@ -42,7 +96,7 @@ public final class DonationClient {
     }
 
     private CompletableFuture<Serializable> send(RequestType type, Serializable payload) {
-        return connection.send(new Request(type, new AuthenticatedPayload(sessionId, payload))).thenApply(response -> {
+        return action(type, payload).thenApply(response -> {
             if (!response.isSuccess()) throw new RequestRejectedException(response.getError());
             if (response.getPayload() == null) throw new IllegalStateException("Missing donation response");
             return response.getPayload();
