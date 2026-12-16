@@ -34,6 +34,13 @@ public class Donation {
     @Column(name = "volunteer_id", columnDefinition = "binary(16)")
     private UUID volunteerId;
 
+    // Last DEV-09 attempt, retained after transfer to reject replayed interruptions.
+    @Column(columnDefinition = "binary(16)")
+    private UUID transportAttemptId;
+
+    public UUID getTransportAttemptId() { return transportAttemptId; }
+    public void setTransportAttemptId(UUID id) { transportAttemptId = id; }
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "volunteer_id", insertable = false, updatable = false)
     private Volunteer volunteer;
@@ -183,6 +190,17 @@ public class Donation {
     public void setTransporterConfirmedAt(LocalDateTime transporterConfirmedAt) { this.transporterConfirmedAt = transporterConfirmedAt; }
     public LocalDateTime getOrganizationConfirmedAt() { return organizationConfirmedAt; }
     public void setOrganizationConfirmedAt(LocalDateTime organizationConfirmedAt) { this.organizationConfirmedAt = organizationConfirmedAt; }
-    public double totalWeightKg() { throw new UnsupportedOperationException("Not implemented"); }
+    /** Treat weightKg as the unit weight of each donation item. */
+    public double totalWeightKg() {
+        double total = 0;
+        for (DonationItem item : items) {
+            if (item.getQuantity() <= 0 || !Double.isFinite(item.getWeightKg())
+                    || item.getWeightKg() <= 0) {
+                throw new IllegalStateException("Invalid donation quantity or weight.");
+            }
+            total += item.getQuantity() * item.getWeightKg();
+        }
+        return total;
+    }
     public boolean isExpired() { throw new UnsupportedOperationException("Not implemented"); }
 }

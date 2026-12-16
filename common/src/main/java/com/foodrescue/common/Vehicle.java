@@ -47,5 +47,9 @@ public class Vehicle {
     public void setHasRefrigeration(boolean hasRefrigeration) { this.hasRefrigeration = hasRefrigeration; }
     public String getLicensePlate() { return licensePlate; }
     public void setLicensePlate(String licensePlate) { this.licensePlate = licensePlate; }
-    public boolean canCarry(double weightKg, boolean needsColdChain) { throw new UnsupportedOperationException("Not implemented"); }
+    public boolean canCarry(double weightKg, boolean needsColdChain) {
+        return Double.isFinite(weightKg) && weightKg > 0
+                && Double.isFinite(capacityKg) && capacityKg >= weightKg
+                && (!needsColdChain || hasRefrigeration);
+    }
 }

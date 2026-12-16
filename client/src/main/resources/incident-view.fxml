@@ -1,3 +1,179 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<?import javafx.scene.layout.VBox?>
-<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.foodrescue.client.views.IncidentView" />
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<BorderPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.foodrescue.client.views.IncidentView" styleClass="incidents" stylesheets="@incidents.css">
+    <top>
+        <VBox styleClass="banner">
+            <Label text="FOODRESCUE    /    OPERATIONS" styleClass="brand" wrapText="true"/>
+            <Label text="Incident management" styleClass="title" wrapText="true"/>
+        </VBox>
+    </top>
+    <center>
+        <VBox fx:id="workspace">
+            <HBox fx:id="donationBar" styleClass="context" alignment="CENTER_LEFT" spacing="12">
+                <Label text="Donation" styleClass="key" wrapText="true"/>
+                <ComboBox fx:id="donation" promptText="Select a donation" accessibleText="Your donations" maxWidth="Infinity" minWidth="0" HBox.hgrow="ALWAYS"/>
+                <Button fx:id="loadDonations" text="My donations" onAction="#act"/>
+            </HBox>
+            <TabPane fx:id="tabs" tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS">
+                <Tab text="Volunteer">
+                    <ScrollPane fitToWidth="true" hbarPolicy="NEVER">
+                        <VBox styleClass="body">
+                            <HBox spacing="9" alignment="CENTER_LEFT">
+                                <VBox styleClass="card" HBox.hgrow="ALWAYS" prefWidth="460" minWidth="0">
+                                    <Label text="Report a transport issue" styleClass="section" wrapText="true"/>
+                                    <Label text="Report a delay to keep driving. Report an interruption if you need a replacement." styleClass="hint" wrapText="true"/>
+                                    <TextArea fx:id="breakdown" promptText="Describe the transportation problem" accessibleText="Describe the transportation problem" wrapText="true" prefRowCount="3" editable="true" minWidth="0"/>
+                                    <HBox spacing="8">
+                                        <Button fx:id="delay" text="Report delay" onAction="#act"/>
+                                        <Button fx:id="reportTransport" text="Report interruption" onAction="#act" styleClass="primary"/>
+                                    </HBox>
+                                </VBox>
+                                <VBox styleClass="card" HBox.hgrow="ALWAYS" prefWidth="460" minWidth="0">
+                                    <Label text="Food location" styleClass="section" wrapText="true"/>
+                                    <Label text="For interruptions after pickup, enter the current coordinates before reporting. Before pickup, the restaurant location is used." styleClass="hint" wrapText="true"/>
+                                    <TextField fx:id="landmark" promptText="Landmark or pickup instructions" accessibleText="Landmark or pickup instructions" HBox.hgrow="ALWAYS"/>
+                                    <HBox spacing="9" alignment="CENTER_LEFT">
+                                        <TextField fx:id="latitude" promptText="Latitude (−90 to 90)" accessibleText="Latitude (−90 to 90)" HBox.hgrow="ALWAYS"/>
+                                        <TextField fx:id="longitude" promptText="Longitude (−180 to 180)" accessibleText="Longitude (−180 to 180)" HBox.hgrow="ALWAYS"/>
+                                    </HBox>
+                                </VBox>
+                            </HBox>
+                            <VBox styleClass="card" HBox.hgrow="ALWAYS" prefWidth="460" minWidth="0">
+                                <Label text="Outgoing handover" styleClass="section" wrapText="true"/>
+                                <Label fx:id="outgoingSummary" text="Load the current handover before confirming. Confirm only after the food has changed hands." styleClass="hint" wrapText="true"/>
+                                <HBox spacing="9" alignment="CENTER_LEFT">
+                                    <Button fx:id="loadOutgoing" text="Refresh handover" onAction="#act"/>
+                                    <Button fx:id="confirmOutgoing" text="Confirm transfer" onAction="#act" styleClass="primary"/>
+                                </HBox>
+                            </VBox>
+                        </VBox>
+                    </ScrollPane>
+                </Tab>
+                <Tab text="Replacement offers">
+                    <ScrollPane fitToWidth="true" hbarPolicy="NEVER">
+                        <VBox styleClass="body">
+                            <HBox spacing="9" alignment="CENTER_LEFT">
+                                <VBox styleClass="card" HBox.hgrow="ALWAYS" prefWidth="460" minWidth="0">
+                                    <Label text="Available offers" styleClass="section" wrapText="true"/>
+                                    <Label text="Refresh to see tasks that match your vehicle and availability." styleClass="hint" wrapText="true"/>
+                                    <Button fx:id="loadOffers" text="Refresh offers" onAction="#act"/>
+                                    <ListView fx:id="offers" prefHeight="210" minWidth="0"/>
+                                    <Button fx:id="accept" text="Accept selected offer" onAction="#act" styleClass="primary"/>
+                                </VBox>
+                                <VBox styleClass="card" HBox.hgrow="ALWAYS" prefWidth="460" minWidth="0">
+                                    <Label text="Your pickup" styleClass="section" wrapText="true"/>
+                                    <Label text="Accept an offer or refresh your pending assignments." styleClass="hint" wrapText="true"/>
+                                    <HBox spacing="9" alignment="CENTER_LEFT">
+                                        <Button fx:id="myPickups" text="My assignments" onAction="#act"/>
+                                        <Button fx:id="loadPickup" text="Load details" onAction="#act"/>
+                                    </HBox>
+                                    <ComboBox fx:id="pickups" promptText="Select an assignment" accessibleText="Pending handovers" minWidth="0" maxWidth="Infinity"/>
+                                    <TextArea fx:id="pickupInfo" promptText="Contact, pickup point and remaining time" accessibleText="Contact, pickup point and remaining time" wrapText="true" prefRowCount="8" editable="false" minWidth="0"/>
+                                    <Label text="Confirm only when you have received the food." styleClass="hint" wrapText="true"/>
+                                    <Button fx:id="confirmIncoming" text="Confirm receipt of food" onAction="#act" styleClass="primary"/>
+                                </VBox>
+                            </HBox>
+                        </VBox>
+                    </ScrollPane>
+                </Tab>
+                <Tab text="Organization">
+                    <ScrollPane fitToWidth="true" hbarPolicy="NEVER">
+                        <VBox styleClass="body">
+                            <HBox spacing="9" alignment="CENTER_LEFT">
+                                <VBox styleClass="card" HBox.hgrow="ALWAYS" prefWidth="460" minWidth="0">
+                                    <Label text="Transportation history" styleClass="section" wrapText="true"/>
+                                    <Label text="Load the donation to inspect interruptions and confirmation times." styleClass="hint" wrapText="true"/>
+                                    <Button fx:id="loadOrganization" text="Refresh incidents" onAction="#act"/>
+                                    <ComboBox fx:id="incidents" promptText="Select an interruption" accessibleText="Select an interruption" maxWidth="Infinity" minWidth="0"/>
+                                    <TextArea fx:id="progress" promptText="Pickup and handover progress" accessibleText="Pickup and handover progress" wrapText="true" prefRowCount="9" editable="false" minWidth="0"/>
+                                </VBox>
+                                <VBox styleClass="card" HBox.hgrow="ALWAYS" prefWidth="460" minWidth="0">
+                                    <Label text="Arrange a replacement" styleClass="section" wrapText="true"/>
+                                    <Label text="Select the current refrigeration requirement before checking availability." styleClass="hint" wrapText="true"/>
+                                    <ComboBox fx:id="equipment" promptText="Refrigeration requirement" accessibleText="Refrigeration requirement" maxWidth="Infinity" minWidth="0"/>
+                                    <Button fx:id="findCandidates" text="Find eligible volunteers" onAction="#act"/>
+                                    <ComboBox fx:id="candidates" promptText="Select a volunteer" accessibleText="Select a volunteer" maxWidth="Infinity" minWidth="0"/>
+                                    <Button fx:id="assign" text="Assign selected volunteer" onAction="#act" styleClass="primary"/>
+                                    <Separator/>
+                                    <Label text="Open offers include independent volunteers. A direct assignment replaces an unanswered offer." styleClass="hint" wrapText="true"/>
+                                    <Button fx:id="withdraw" text="Withdraw pending assignment" onAction="#act"/>
+                                    <Button fx:id="publish" text="Open offer" onAction="#act"/>
+                                </VBox>
+                            </HBox>
+                        </VBox>
+                    </ScrollPane>
+                </Tab>
+                <Tab text="Food safety">
+                    <ScrollPane fitToWidth="true" hbarPolicy="NEVER">
+                        <VBox styleClass="body">
+                            <HBox spacing="9" alignment="CENTER_LEFT">
+                                <VBox styleClass="card" HBox.hgrow="ALWAYS" prefWidth="460" minWidth="0">
+                                    <Label text="Report a food safety problem" styleClass="section" wrapText="true"/>
+                                    <Label text="Assigned volunteers and receiving organizations can submit a report for review." styleClass="hint" wrapText="true"/>
+                                    <TextField fx:id="problem" promptText="Problem type, e.g. damaged packaging" accessibleText="Problem type, e.g. damaged packaging" HBox.hgrow="ALWAYS"/>
+                                    <TextArea fx:id="description" promptText="Describe the concern and what you observed" accessibleText="Describe the concern and what you observed" wrapText="true" prefRowCount="6" editable="true" minWidth="0"/>
+                                    <Button fx:id="submitSafety" text="Submit safety report" onAction="#act" styleClass="primary"/>
+                                </VBox>
+                                <VBox styleClass="card" HBox.hgrow="ALWAYS" prefWidth="460" minWidth="0">
+                                    <Label text="What happens next" styleClass="section" wrapText="true"/>
+                                    <Label text="An administrator reviews the report and decides whether to block the donation. A report alone does not stop delivery." styleClass="hint" wrapText="true"/>
+                                    <Separator/>
+                                    <Label fx:id="safetyReceipt" text="Your latest submission will appear here." styleClass="hint" wrapText="true"/>
+                                </VBox>
+                            </HBox>
+                        </VBox>
+                    </ScrollPane>
+                </Tab>
+                <Tab text="Administration">
+                    <ScrollPane fitToWidth="true" hbarPolicy="NEVER">
+                        <VBox styleClass="body">
+                            <HBox spacing="9" alignment="CENTER_LEFT">
+                                <VBox styleClass="card" HBox.hgrow="ALWAYS" prefWidth="460" minWidth="0">
+                                    <Label text="Donation and report lookup" styleClass="section" wrapText="true"/>
+                                    <HBox spacing="9" alignment="CENTER_LEFT">
+                                        <Button fx:id="loadReports" text="Reports" onAction="#act"/>
+                                        <Button fx:id="inspect" text="Inspect" onAction="#act" styleClass="primary"/>
+                                    </HBox>
+                                    <HBox spacing="7">
+                                        <Button fx:id="activeCases" text="Active donations" onAction="#act"/>
+                                        <Button fx:id="blockedCases" text="Blocked donations" onAction="#act"/>
+                                    </HBox>
+                                    <ComboBox fx:id="reports" promptText="Select a report" accessibleText="Select a report" maxWidth="Infinity" minWidth="0"/>
+                                    <ComboBox fx:id="cases" promptText="Select a donation" accessibleText="Administrative donations" minWidth="0" maxWidth="Infinity"/>
+                                    <HBox spacing="7">
+                                        <TextField fx:id="lookupId" promptText="Optional exact donation ID" accessibleText="Exact donation ID" HBox.hgrow="ALWAYS"/>
+                                        <Button fx:id="lookup" text="Find by ID" onAction="#act"/>
+                                    </HBox>
+                                    <TextArea fx:id="inspection" promptText="Report and donation details" accessibleText="Report and donation details" wrapText="true" prefRowCount="8" editable="false" minWidth="0"/>
+                                </VBox>
+                                <VBox styleClass="card" HBox.hgrow="ALWAYS" prefWidth="460" minWidth="0">
+                                    <Label text="Administrative decision" styleClass="section" wrapText="true"/>
+                                    <TextArea fx:id="notes" promptText="Enter review notes or a reason for the decision" accessibleText="Enter review notes or a reason for the decision" wrapText="true" prefRowCount="4" editable="true" minWidth="0"/>
+                                    <HBox spacing="9" alignment="CENTER_LEFT">
+                                        <Button fx:id="review" text="Record review" onAction="#act"/>
+                                        <Button fx:id="resolve" text="Resolve report" onAction="#act"/>
+                                    </HBox>
+                                    <HBox spacing="9" alignment="CENTER_LEFT">
+                                        <Button fx:id="block" text="Block donation" onAction="#act"/>
+                                        <Button fx:id="unblock" text="Unblock" onAction="#act"/>
+                                    </HBox>
+                                    <Button fx:id="closePermanently" text="Permanently close donation…" onAction="#act" styleClass="danger"/>
+                                </VBox>
+                            </HBox>
+                            <VBox styleClass="card" HBox.hgrow="ALWAYS" prefWidth="460" minWidth="0">
+                                <Label text="Transportation and decision history" styleClass="section" wrapText="true"/>
+                                <TextArea fx:id="history" promptText="Inspect a donation or report to see its recorded history" accessibleText="Inspect a report to see the donation’s decision history" wrapText="true" prefRowCount="4" editable="false" minWidth="0"/>
+                            </VBox>
+                        </VBox>
+                    </ScrollPane>
+                </Tab>
+            </TabPane>
+        </VBox>
+    </center>
+    <bottom>
+        <VBox styleClass="footer">
+            <Label fx:id="status" wrapText="true" text="Connect to the server to begin."/>
+        </VBox>
+    </bottom>
+</BorderPane>

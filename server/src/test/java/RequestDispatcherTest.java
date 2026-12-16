@@ -82,6 +82,26 @@ class RequestDispatcherTest {
     }
 
     @Test
+    void rejectsMissingMalformedAndImpersonatingIncidentPayloads() {
+        RequestDispatcher dispatcher = new RequestDispatcher();
+        var actor = new Admin(UUID.randomUUID(), "admin@test.com", "private", "Admin", null, null,
+                null, null, com.foodrescue.common.enums.AccountStatus.ACCEPTED);
+        for (RequestType type : java.util.EnumSet.range(RequestType.REPORT_TRANSPORTATION_INCIDENT,
+                RequestType.GET_DECISION_HISTORY)) {
+            Request malformed = new Request(type, "pretend actor");
+            assertEquals("Authentication required.", dispatcher.dispatch(malformed).getError());
+            assertEquals("Invalid request payload.", dispatcher.dispatch(malformed, actor).getError());
+            if (!List.of(RequestType.GET_REPLACEMENT_OFFERS, RequestType.GET_FOOD_SAFETY_REPORTS,
+                    RequestType.GET_MY_HANDOVERS, RequestType.GET_INCIDENT_DONATIONS).contains(type)) {
+                assertEquals("Invalid request payload.", dispatcher.dispatch(new Request(type, null), actor).getError());
+            }
+        }
+        actor.setAccountStatus(com.foodrescue.common.enums.AccountStatus.BLOCKED);
+        assertEquals("Authentication required.", dispatcher.dispatch(
+                new Request(RequestType.GET_FOOD_SAFETY_REPORTS, null), actor).getError());
+    }
+
+    @Test
     void validatesNoPayloadRequests() {
         Response response = new RequestDispatcher().dispatch(new Request(RequestType.PING, "unexpected"));
         assertFalse(response.isSuccess());
