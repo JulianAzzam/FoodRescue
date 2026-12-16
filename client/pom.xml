@@ -19,6 +19,11 @@
     <dependencies>
         <dependency>
             <groupId>com.foodrescue</groupId>
+            <artifactId>ocsf</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.foodrescue</groupId>
             <artifactId>common</artifactId>
             <version>${project.version}</version>
         </dependency>
