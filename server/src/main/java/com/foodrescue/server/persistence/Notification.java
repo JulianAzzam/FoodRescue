@@ -16,7 +16,7 @@ public class Notification {
     protected Notification() { }
 
     @Id
-    @Column(columnDefinition = "binary(16)")
+    @Column(columnDefinition = "char(36)")
     private UUID id;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "to_user_id")

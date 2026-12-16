@@ -14,7 +14,7 @@ public class Vehicle {
     protected Vehicle() { }
 
     @Id
-    @Column(columnDefinition = "binary(16)")
+    @Column(columnDefinition = "char(36)")
     private UUID id;
     private String type;
     private double capacityKg;
