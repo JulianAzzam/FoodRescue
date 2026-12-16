@@ -13,11 +13,16 @@ import java.time.Duration;
 @Entity
 @Table(name = "users")
 @Inheritance(strategy = InheritanceType.JOINED)
+@DiscriminatorColumn(
+        name = "userRole",
+        discriminatorType = DiscriminatorType.STRING,
+        length = 20
+)
 public abstract class User {
     protected User() { }
 
     @Id
-    @Column(columnDefinition = "binary(16)")
+    @Column(columnDefinition = "char(36)")
     private UUID id;
     @Column(unique = true, nullable = false)
     private String email;

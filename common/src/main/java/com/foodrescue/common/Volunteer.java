@@ -12,6 +12,7 @@ import java.time.Duration;
 
 @Entity
 @Table(name = "volunteers")
+@DiscriminatorValue("VOLUNTEER")
 public class Volunteer extends User {
     protected Volunteer() { }
 

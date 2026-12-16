@@ -1,3 +1,58 @@
 <?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.VBox?>
-<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.foodrescue.client.views.LoginView" />
+
+<VBox xmlns="http://javafx.com/javafx/21"
+      xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.foodrescue.client.views.LoginView"
+      alignment="CENTER"
+      spacing="12"
+      prefWidth="400"
+      prefHeight="400"
+      style="-fx-font-family: 'Segoe UI';
+             -fx-font-size: 14;
+             -fx-background-color: #f6f8f6;">
+
+    <padding>
+        <Insets top="28" right="28" bottom="28" left="28"/>
+    </padding>
+
+    <Label text="FoodRescue"
+           style="-fx-font-size: 26;
+                  -fx-font-weight: bold;
+                  -fx-text-fill: #23764b;"/>
+
+    <Label text="Log in to your account"/>
+
+    <TextField fx:id="emailField"
+               promptText="Email address"/>
+
+    <PasswordField fx:id="passwordField"
+                   promptText="Password"/>
+
+    <Button fx:id="loginButton"
+            text="Login"
+            onAction="#handleLogin"
+            defaultButton="true"
+            maxWidth="Infinity"
+            style="-fx-background-color: #23764b;
+                   -fx-text-fill: white;
+                   -fx-padding: 10;"/>
+
+    <Label fx:id="statusLabel"
+           wrapText="true"/>
+
+    <Label text="Don't have an account?"/>
+
+    <Button fx:id="registerButton"
+            text="Register"
+            onAction="#handleOpenRegistration"
+            maxWidth="Infinity"/>
+
+
+</VBox>

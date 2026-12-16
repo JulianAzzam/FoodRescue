@@ -1,5 +1,4 @@
 package com.foodrescue.client;
-
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -9,8 +8,20 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
-
 import java.io.IOException;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Parent;
+import com.foodrescue.client.views.LoginView;
+import com.foodrescue.common.communication.LoginResponse;
+import com.foodrescue.client.views.RegistrationView;
+import com.foodrescue.client.views.AdminView;
+import com.foodrescue.common.communication.AuthenticatedPayload;
+import com.foodrescue.common.communication.Request;
+import com.foodrescue.common.communication.RequestType;
+import javafx.scene.control.Alert;
+import com.foodrescue.client.views.DashboardView;
+import com.foodrescue.client.views.MenuView;
+import com.foodrescue.common.enums.UserRole;
 
 public class ClientApp extends Application {
     private final TextField host = new TextField(System.getenv().getOrDefault("SERVER_HOST", "localhost"));
@@ -19,9 +30,13 @@ public class ClientApp extends Application {
     private final Label status = new Label("Enter the server host and port.");
     private FoodRescueClient client;
     private volatile boolean stopped;
+    private Stage stage;
+    private Scene connectionScene;
+    private LoginResponse currentSession;
 
     @Override
     public void start(Stage stage) {
+        this.stage = stage;
         Label title = new Label("Connect to FoodRescue");
         title.setStyle("-fx-font-size: 24; -fx-font-weight: bold;");
         host.setPromptText("Server host");
@@ -36,7 +51,8 @@ public class ClientApp extends Application {
         form.setPadding(new Insets(28));
         form.setStyle("-fx-font-family: 'Segoe UI'; -fx-font-size: 14; -fx-background-color: #f6f8f6;");
         stage.setTitle("FoodRescue — Server connection");
-        stage.setScene(new Scene(form, 400, 360));
+        connectionScene = new Scene(form, 400, 360);
+        stage.setScene(connectionScene);
         stage.setResizable(false);
         stage.show();
     }
@@ -90,6 +106,8 @@ public class ClientApp extends Application {
                         connect.setText("Disconnect");
                         connect.setDisable(false);
                         status.setText("Connected to " + serverHost + ":" + serverPort);
+
+                        showLoginView();
                     }
                 });
             } catch (IOException failure) {
@@ -108,6 +126,9 @@ public class ClientApp extends Application {
                 connect.setText("Connect");
                 connect.setDisable(false);
                 status.setText(message);
+                stage.setTitle("FoodRescue — Server connection");
+                stage.setScene(connectionScene);
+                clearSession();
             }
         });
     }
@@ -134,6 +155,191 @@ public class ClientApp extends Application {
         Thread worker = new Thread(operation, "foodrescue-connection");
         worker.setDaemon(true);
         worker.start();
+    }
+
+    public void showLoginView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/login-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            LoginView controller = loader.getController();
+            controller.setApp(this);
+
+            stage.setTitle("FoodRescue — Login");
+            stage.setScene(new Scene(root, 400, 400));
+
+        } catch (IOException failure) {
+            status.setText("Could not load the login screen.");
+        }
+    }
+
+    public void showRegistrationView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/registration-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            RegistrationView controller = loader.getController();
+            controller.setApp(this);
+
+            stage.setTitle("FoodRescue — Registration");
+            stage.setScene(new Scene(root, 450, 700));
+
+        } catch (IOException failure) {
+            status.setText("Could not load the registration screen.");
+        }
+    }
+
+    public void showAdminView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/admin-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            AdminView controller = loader.getController();
+            controller.setApp(this);
+
+            stage.setTitle("FoodRescue — Administrator Dashboard");
+            stage.setScene(new Scene(root, 900, 550));
+            controller.handleRefresh();
+
+        } catch (IOException failure) {
+            status.setText("Could not load the administrator dashboard.");
+        }
+    }
+    public void showDashboardView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/dashboard-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            DashboardView controller = loader.getController();
+            controller.setApp(this);
+
+            stage.setTitle("FoodRescue — Dashboard");
+            stage.setScene(new Scene(root, 800, 500));
+            controller.populateDashboard();
+
+        } catch (IOException failure) {
+            status.setText("Could not load the dashboard.");
+        }
+    }
+
+    /** DEV-05: the restaurant's menu screen, opened from the restaurant dashboard. */
+    public void showMenuView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/menu-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            MenuView controller = loader.getController();
+
+            stage.setTitle("FoodRescue — My menu");
+            stage.setScene(new Scene(root, 760, 620));
+            controller.setApp(this);
+
+        } catch (IOException failure) {
+            status.setText("Could not load the menu screen.");
+        }
+    }
+
+    public void showAuthenticatedView() {
+        if (currentSession == null) {
+            showLoginView();
+            return;
+        }
+
+        switch (currentSession.getRole()) {
+            case ADMIN -> showAdminView();
+
+            case RESTAURANT, ORGANIZATION, VOLUNTEER ->
+                    showDashboardView();
+        }
+    }
+
+    public FoodRescueClient getClient() {
+        return client;
+    }
+
+    public LoginResponse getCurrentSession() {
+        return currentSession;
+    }
+
+    public void setCurrentSession(LoginResponse session) {
+        this.currentSession = session;
+    }
+
+    public void clearSession() {
+        this.currentSession = null;
+    }
+
+    public void logout() {
+        if (currentSession == null) {
+            showLoginView();
+            return;
+        }
+
+        AuthenticatedPayload payload = new AuthenticatedPayload(
+                currentSession.getSessionId(),
+                null
+        );
+
+        Request request = new Request(
+                RequestType.LOGOUT,
+                payload
+        );
+
+        Scene activeScene = stage.getScene();
+        activeScene.getRoot().setDisable(true);
+
+        getClient().send(request)
+                .whenComplete((response, failure) ->
+                        Platform.runLater(() -> {
+                            activeScene.getRoot().setDisable(false);
+
+                            if (currentSession == null
+                                    || stage.getScene() != activeScene) {
+                                return;
+                            }
+
+                            if (failure != null) {
+                                showLogoutError(
+                                        "Could not communicate with the server."
+                                );
+                                return;
+                            }
+
+                            if (!response.isSuccess()) {
+                                showLogoutError(response.getError());
+                                return;
+                            }
+
+                            currentSession = null;
+                            showLoginView();
+                        })
+                );
+    }
+
+    private void showLogoutError(String message) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+
+        alert.initOwner(stage);
+        alert.setTitle("Logout Failed");
+        alert.setHeaderText("Could not complete logout.");
+        alert.setContentText(message);
+
+        alert.showAndWait();
     }
 
     public static void main(String[] args) {
