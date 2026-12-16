@@ -71,7 +71,7 @@ class CommunicationIntegrationTest {
     void reportsUnimplementedAndInvalidRequestsWithoutBreakingTheConnection() throws Exception {
         start(new RequestDispatcher());
         FoodRescueClient client = connect();
-        Response unsupported = result(client.send(new Request(RequestType.GET_MENU, UUID.randomUUID())));
+        Response unsupported = result(client.send(new Request(RequestType.GET_INCIDENT, UUID.randomUUID())));
         assertFalse(unsupported.isSuccess());
         assertEquals("Operation is not implemented.", unsupported.getError());
         Response invalid = result(client.send(new Request(RequestType.GET_MENU, "invalid")));

@@ -1,3 +1,75 @@
 <?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
-<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.foodrescue.client.views.MenuView" />
+
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.foodrescue.client.views.MenuView"
+      spacing="12" prefWidth="720" prefHeight="560">
+
+    <padding>
+        <Insets top="16" right="16" bottom="16" left="16"/>
+    </padding>
+
+    <Label text="My menu" style="-fx-font-size: 20px; -fx-font-weight: bold;"/>
+
+    <!-- The restaurant's current menu items -->
+    <TableView fx:id="menuTable" VBox.vgrow="ALWAYS">
+        <columns>
+            <TableColumn fx:id="nameColumn" text="Name" prefWidth="220"/>
+            <TableColumn fx:id="categoryColumn" text="Category" prefWidth="160"/>
+            <TableColumn fx:id="kosherColumn" text="Kosher" prefWidth="80"/>
+            <TableColumn fx:id="halalColumn" text="Halal" prefWidth="80"/>
+        </columns>
+        <placeholder>
+            <Label text="No items yet. Fill in the form below and click Add."/>
+        </placeholder>
+    </TableView>
+
+    <!-- Form for adding / editing an item -->
+    <GridPane hgap="10" vgap="8">
+        <columnConstraints>
+            <ColumnConstraints minWidth="150"/>
+            <ColumnConstraints hgrow="ALWAYS"/>
+        </columnConstraints>
+
+        <Label text="Name" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+        <TextField fx:id="nameField" promptText="e.g. Shawarma"
+                   GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+
+        <Label text="Category" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+        <TextField fx:id="categoryField" promptText="e.g. Meat"
+                   GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+
+        <Label text="Allergens" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
+        <TextField fx:id="allergensField" promptText="comma separated, e.g. gluten, sesame"
+                   GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+
+        <Label text="Ingredients" GridPane.rowIndex="3" GridPane.columnIndex="0"/>
+        <TextField fx:id="ingredientsField" promptText="comma separated"
+                   GridPane.rowIndex="3" GridPane.columnIndex="1"/>
+    </GridPane>
+
+    <HBox spacing="16">
+        <CheckBox fx:id="kosherCheck" text="Kosher"/>
+        <CheckBox fx:id="halalCheck" text="Halal"/>
+    </HBox>
+
+    <HBox spacing="8">
+        <Button text="Add" onAction="#handleAddMenuItem" defaultButton="true"/>
+        <Button fx:id="updateButton" text="Update selected" onAction="#handleUpdateMenuItem"/>
+        <Button fx:id="removeButton" text="Remove selected" onAction="#handleRemoveMenuItem"/>
+        <Button text="Clear form" onAction="#handleClearForm"/>
+    </HBox>
+
+    <Label fx:id="statusLabel" wrapText="true"/>
+</VBox>
