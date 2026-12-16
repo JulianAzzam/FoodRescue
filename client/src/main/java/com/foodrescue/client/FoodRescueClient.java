@@ -53,6 +53,10 @@ public class FoodRescueClient extends AbstractClient implements AutoCloseable {
         return send(new Request(RequestType.REQUEST_DIRECT_RESERVATION, donationId));
     }
 
+    public CompletableFuture<Response> cancelDonationReservation(UUID donationId) {
+        return send(new Request(RequestType.CANCEL_DONATION_RESERVATION, donationId));
+    }
+
     public CompletableFuture<Response> assignDirectVolunteer(UUID donationId, UUID volunteerId) {
         return send(new Request(RequestType.ASSIGN_DIRECT_VOLUNTEER,
                 new DirectVolunteerAssignment(donationId, volunteerId)));

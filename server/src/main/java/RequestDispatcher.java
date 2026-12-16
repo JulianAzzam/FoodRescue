@@ -64,6 +64,8 @@ public class RequestDispatcher {
                 }
                 case REQUEST_DIRECT_RESERVATION -> donations.claimDonation(requireId(request),
                         requireOrganization(organizationId), AssignmentMode.ORGANIZATION_VOLUNTEER).getStatus();
+                case CANCEL_DONATION_RESERVATION -> donations.cancelDonation(
+                        requireId(request), requireOrganization(organizationId)).getStatus();
                 case ASSIGN_DIRECT_VOLUNTEER -> {
                     UUID actor = requireOrganization(organizationId);
                     if (!(request.getPayload() instanceof DirectVolunteerAssignment assignment)) {

@@ -112,6 +112,7 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
                     }
                     response = request.getType() == RequestType.REQUEST_DIRECT_RESERVATION
                             || request.getType() == RequestType.ASSIGN_DIRECT_VOLUNTEER
+                            || request.getType() == RequestType.CANCEL_DONATION_RESERVATION
                             ? dispatcher.dispatch(request, organizationId) : dispatcher.dispatch(request);
                 } catch (RuntimeException failure) {
                     response = Response.failure(request.getRequestId(), "Request could not be completed.");

@@ -34,6 +34,16 @@ public class OrganizationDonationView {
     }
 
     @FXML
+    private void handleCancelReservation() {
+        try {
+            submit(client.cancelDonationReservation(UUID.fromString(donationId.getText().trim())),
+                    DonationStatus.AVAILABLE, "Reservation cancelled. The donation is available again.");
+        } catch (IllegalArgumentException failure) {
+            status.setText("Enter a valid donation ID.");
+        }
+    }
+
+    @FXML
     private void handleAssignVolunteer() {
         try {
             submit(client.assignDirectVolunteer(UUID.fromString(donationId.getText().trim()),

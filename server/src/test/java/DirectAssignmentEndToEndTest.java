@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class DirectAssignmentEndToEndTest {
     @Test
     @Timeout(45)
-    void organizationReservesAndAssignsThroughOcsfAndPersistsTheResult() throws Exception {
+    void organizationReservesAssignsAndCancelsThroughOcsf() throws Exception {
         Clock clock = Clock.fixed(Instant.parse("2026-12-16T10:00:00Z"), ZoneOffset.UTC);
         LocalDateTime now = LocalDateTime.now(clock);
         UUID organizationId = UUID.randomUUID();
@@ -86,7 +86,8 @@ class DirectAssignmentEndToEndTest {
                 return null;
             });
             CountDownLatch deadlineSweepCompleted = new CountDownLatch(1);
-            var dispatcher = new RequestDispatcher(new MenuController(), new DonationController(clock, () -> database),
+            var donations = new DonationController(clock, () -> database);
+            var dispatcher = new RequestDispatcher(new MenuController(), donations,
                     new IncidentController(), new SettingsController(), new AdminController()) {
                 @Override
                 void refreshDonationDeadlines() {
@@ -141,12 +142,38 @@ class DirectAssignmentEndToEndTest {
                             .get(5, TimeUnit.SECONDS);
                     assertTrue(assignment.isSuccess(), assignment.getError());
                     assertEquals(RESERVED, assignment.getPayload());
+
+                    Donation saved = database.read(Donation.class, donationId);
+                    assertEquals(RESERVED, saved.getStatus());
+                    assertEquals(AssignmentMode.ORGANIZATION_VOLUNTEER, saved.getAssignmentMode());
+                    assertEquals(organizationId, saved.getOrganizationId());
+                    assertEquals(volunteerId, saved.getVolunteerId());
+
+                    try (var anonymous = new FoodRescueClient("localhost", server.getPort())) {
+                        anonymous.connect();
+                        Response denied = anonymous.cancelDonationReservation(donationId).get(5, TimeUnit.SECONDS);
+                        assertFalse(denied.isSuccess());
+                        assertEquals(RESERVED, database.read(Donation.class, donationId).getStatus());
+                    }
+
+                    Response cancellation = organization.cancelDonationReservation(donationId).get(5, TimeUnit.SECONDS);
+                    assertTrue(cancellation.isSuccess(), cancellation.getError());
+                    assertEquals(AVAILABLE, cancellation.getPayload());
+                    Donation cancelled = database.read(Donation.class, donationId);
+                    assertEquals(AVAILABLE, cancelled.getStatus());
+                    assertNull(cancelled.getOrganizationId());
+                    assertNull(cancelled.getVolunteerId());
+                    assertNull(cancelled.getAssignmentMode());
+
+                    assertEquals(PENDING_ASSIGNMENT,
+                            organization.requestDirectReservation(donationId).get(5, TimeUnit.SECONDS).getPayload());
+                    assertEquals(RESERVED,
+                            organization.assignDirectVolunteer(donationId, volunteerId).get(5, TimeUnit.SECONDS).getPayload());
+                    assertEquals(IN_TRANSIT, donations.confirmPickup(donationId, volunteerId).getStatus());
+                    Response tooLate = organization.cancelDonationReservation(donationId).get(5, TimeUnit.SECONDS);
+                    assertFalse(tooLate.isSuccess());
+                    assertEquals(IN_TRANSIT, database.read(Donation.class, donationId).getStatus());
                 }
-                Donation saved = database.read(Donation.class, donationId);
-                assertEquals(RESERVED, saved.getStatus());
-                assertEquals(AssignmentMode.ORGANIZATION_VOLUNTEER, saved.getAssignmentMode());
-                assertEquals(organizationId, saved.getOrganizationId());
-                assertEquals(volunteerId, saved.getVolunteerId());
             }
         }
     }
