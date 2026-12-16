@@ -203,6 +203,9 @@ public class RequestDispatcher {
                     menus.removeMenuItem(restaurant.getId(), itemId);
                     yield null;
                 }
+                // Subscriptions need the client's OCSF connection, so FoodRescueServer handles them
+                // before the dispatcher is called. Reaching here means they were misrouted.
+                case SUBSCRIBE_NOTIFICATIONS, UNSUBSCRIBE_NOTIFICATIONS -> throw new IllegalArgumentException();
             };
             return Response.success(request.getRequestId(), toPayload(result));
         } catch (UnsupportedOperationException failure) {

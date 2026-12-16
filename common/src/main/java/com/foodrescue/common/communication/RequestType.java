@@ -36,5 +36,9 @@ public enum RequestType {
     GET_MY_MENU,
     ADD_MENU_ITEM,
     UPDATE_MENU_ITEM,
-    REMOVE_MENU_ITEM
+    REMOVE_MENU_ITEM,
+
+    // DEV-08: handled by FoodRescueServer itself, because they need the client's connection
+    SUBSCRIBE_NOTIFICATIONS,
+    UNSUBSCRIBE_NOTIFICATIONS
 }
