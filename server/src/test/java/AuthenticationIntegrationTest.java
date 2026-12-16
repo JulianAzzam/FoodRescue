@@ -505,4 +505,16 @@ class AuthenticationIntegrationTest {
         assertFalse(pending.isSuccess());
         assertEquals("Invalid session.", pending.getError());
     }
+
+    @Test
+    void administratorSelfRegistrationIsRejected() {
+        RegistrationForm form = createForm("ADMIN");
+
+        Response response = send(
+                RequestType.REGISTER,
+                form
+        );
+
+        assertFalse(response.isSuccess());
+    }
 }
