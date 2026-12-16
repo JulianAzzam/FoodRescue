@@ -134,6 +134,27 @@ public class DonationController {
         return updateLifecycle(donationId, lifecycle::advanceDeadlines);
     }
 
+    public void refreshActiveDonationDeadlines() {
+        List<DonationStatus> activeStatuses = List.of(
+                DonationStatus.AVAILABLE,
+                DonationStatus.PENDING_ASSIGNMENT,
+                DonationStatus.RESERVED,
+                DonationStatus.IN_TRANSIT,
+                DonationStatus.ON_HOLD,
+                DonationStatus.AWAITING_CONFIRMATION
+        );
+
+        List<UUID> donationIds = database.get().execute(entityManager ->
+                entityManager.createQuery(
+                                "select d.id from Donation d where d.status in :statuses", UUID.class)
+                        .setParameter("statuses", activeStatuses)
+                        .getResultList());
+
+        for (UUID donationId : donationIds) {
+            refreshDeadlines(donationId);
+        }
+    }
+
     private Donation updateLifecycle(UUID donationId, BiConsumer<Donation, LocalDateTime> action) {
         return database.get().execute(entityManager -> {
             Donation donation = lockDonation(entityManager, donationId);

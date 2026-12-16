@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -38,6 +39,7 @@ class DirectAssignmentEndToEndTest {
         UUID volunteerId = UUID.randomUUID();
         UUID outsiderId = UUID.randomUUID();
         UUID donationId = UUID.randomUUID();
+        UUID overdueDonationId = UUID.randomUUID();
         try (var database = new DatabaseAdapter(Persistence.createEntityManagerFactory("foodrescue", Map.of(
                 "jakarta.persistence.jdbc.driver", "org.h2.Driver",
                 "jakarta.persistence.jdbc.url", "jdbc:h2:mem:direct_assignment_" + UUID.randomUUID()
@@ -60,12 +62,22 @@ class DirectAssignmentEndToEndTest {
                 em.persist(new Donation(donationId, restaurantId, null, null, List.of(), AVAILABLE, null,
                         null, null, null, now, now, now, now.plusHours(1), Duration.ofMinutes(30),
                         null, null, null, null, null));
+                em.persist(new Donation(overdueDonationId, restaurantId, null, null, List.of(), AVAILABLE, null,
+                        null, null, null, now, now, now.minusHours(1), now.minusMinutes(1), Duration.ofMinutes(30),
+                        null, null, null, null, null));
                 return null;
             });
+            CountDownLatch deadlineSweepCompleted = new CountDownLatch(1);
             var dispatcher = new RequestDispatcher(new MenuController(), new DonationController(clock, () -> database),
-                    new IncidentController(), new SettingsController(), new AdminController());
+                    new IncidentController(), new SettingsController(), new AdminController()) {
+                @Override
+                void refreshDonationDeadlines() {
+                    super.refreshDonationDeadlines();
+                    deadlineSweepCompleted.countDown();
+                }
+            };
             AtomicBoolean nextConnectionIsOrganization = new AtomicBoolean();
-            try (var server = new FoodRescueServer("localhost", 0, dispatcher) {
+            try (var server = new FoodRescueServer("localhost", 0, dispatcher, Duration.ofMillis(100)) {
                 @Override
                 protected void clientConnected(ConnectionToClient client) {
                     if (nextConnectionIsOrganization.getAndSet(false)) {
@@ -74,6 +86,8 @@ class DirectAssignmentEndToEndTest {
                 }
             }) {
                 server.listen();
+                assertTrue(deadlineSweepCompleted.await(10, TimeUnit.SECONDS));
+                assertEquals(EXPIRED, database.read(Donation.class, overdueDonationId).getStatus());
                 try (var anonymous = new FoodRescueClient("localhost", server.getPort())) {
                     anonymous.connect();
                     Response denied = anonymous.requestDirectReservation(donationId).get(5, TimeUnit.SECONDS);

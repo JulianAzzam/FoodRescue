@@ -7,19 +7,26 @@ import ocsf.server.ConnectionToClient;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class FoodRescueServer extends AbstractServer implements AutoCloseable {
     private static final System.Logger LOGGER = System.getLogger(FoodRescueServer.class.getName());
     private static final String AUTHENTICATED_ORGANIZATION = "authenticatedOrganizationId";
+    private static final Duration DEADLINE_CHECK_INTERVAL = Duration.ofSeconds(30);
     private final String host;
     private final RequestDispatcher dispatcher;
+    private final long deadlineCheckMillis;
+    private final ScheduledExecutorService deadlineScheduler = Executors.newSingleThreadScheduledExecutor();
+    private ScheduledFuture<?> deadlineCheck;
     private final ExecutorService workers = Executors.newFixedThreadPool(
             Math.max(2, Runtime.getRuntime().availableProcessors()));
     private final AtomicBoolean shuttingDown = new AtomicBoolean();
@@ -35,11 +42,43 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
     }
 
     public FoodRescueServer(String host, int port, RequestDispatcher dispatcher) {
+        this(host, port, dispatcher, DEADLINE_CHECK_INTERVAL);
+    }
+
+    FoodRescueServer(String host, int port, RequestDispatcher dispatcher, Duration deadlineCheckInterval) {
         super(port);
         this.host = Objects.requireNonNull(host, "host");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
+        this.deadlineCheckMillis = deadlineCheckInterval.toMillis();
         if (host.isBlank() || port < 0 || port > 65535) {
             throw new IllegalArgumentException("Specify a bind host and a port between 0 and 65535.");
+        }
+        if (deadlineCheckMillis < 1) {
+            throw new IllegalArgumentException("Deadline check interval must be at least one millisecond.");
+        }
+    }
+
+    @Override
+    protected synchronized void serverStarted() {
+        if (!shuttingDown.get()) {
+            deadlineCheck = deadlineScheduler.scheduleWithFixedDelay(this::refreshDonationDeadlines,
+                    deadlineCheckMillis, deadlineCheckMillis, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    @Override
+    protected synchronized void serverStopped() {
+        if (deadlineCheck != null) {
+            deadlineCheck.cancel(false);
+            deadlineCheck = null;
+        }
+    }
+
+    private void refreshDonationDeadlines() {
+        try {
+            dispatcher.refreshDonationDeadlines();
+        } catch (RuntimeException failure) {
+            LOGGER.log(System.Logger.Level.WARNING, "Could not refresh donation deadlines.", failure);
         }
     }
 
@@ -129,6 +168,9 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
             return;
         }
         stopListening();
+        synchronized (this) {
+            deadlineScheduler.shutdown();
+        }
         workers.shutdown();
         try {
             if (!workers.awaitTermination(5, TimeUnit.SECONDS)) {
@@ -138,7 +180,16 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
             workers.shutdownNow();
             Thread.currentThread().interrupt();
         } finally {
-            super.close();
+            try {
+                if (!deadlineScheduler.awaitTermination(5, TimeUnit.SECONDS)) {
+                    deadlineScheduler.shutdownNow();
+                }
+            } catch (InterruptedException failure) {
+                deadlineScheduler.shutdownNow();
+                Thread.currentThread().interrupt();
+            } finally {
+                super.close();
+            }
         }
     }
 
@@ -150,6 +201,7 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
     @Override
     protected void serverClosed() {
         shuttingDown.set(true);
+        deadlineScheduler.shutdownNow();
         workers.shutdownNow();
     }
 

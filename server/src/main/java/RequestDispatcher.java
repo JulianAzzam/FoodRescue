@@ -34,6 +34,10 @@ public class RequestDispatcher {
         return dispatch(request, null);
     }
 
+    void refreshDonationDeadlines() {
+        donations.refreshActiveDonationDeadlines();
+    }
+
     public Response dispatch(Request request, UUID organizationId) {
         Objects.requireNonNull(request, "request");
         try {
