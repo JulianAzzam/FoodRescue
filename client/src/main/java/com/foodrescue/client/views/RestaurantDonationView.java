@@ -13,6 +13,7 @@ import javafx.scene.layout.*;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.CompletionException;
 
 import static com.foodrescue.client.views.DonationViews.*;
 
@@ -22,7 +23,7 @@ public class RestaurantDonationView {
     @FXML private String hintStyle;
     @FXML private Button publish;
     @FXML private TextField prepared, earliest, latest, expiry, minutes, condition, freshness, packaging, handling;
-    @FXML private TextField place, latitude, longitude;
+    @FXML private TextField place;
     @FXML private ComboBox<String> assignment, storage;
     @FXML private CheckBox custom, bring, returns;
     private DonationClient client;
@@ -75,6 +76,7 @@ public class RestaurantDonationView {
         client.menu(restaurantId).whenCompleteAsync((items, error) -> {
             form.setDisable(false);
             if (error != null) {
+                error.printStackTrace();
                 message(status, "Cannot load menu. Check the connection, approved restaurant ID and saved menu.", true);
                 return;
             }
@@ -141,15 +143,7 @@ public class RestaurantDonationView {
 
     private PickupLocation pickup() {
         if (!custom.isSelected()) return null;
-        String label = required(place, "Pickup address");
-        try {
-            double lat = Double.parseDouble(latitude.getText());
-            double lon = Double.parseDouble(longitude.getText());
-            if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
-                return new PickupLocation(lat, lon, label, null, null, null, null, null);
-            }
-        } catch (NumberFormatException ignored) { }
-        throw new IllegalArgumentException("Use latitude from −90 to 90 and longitude from −180 to 180.");
+        return PickupLocation.addressOnly(required(place, "Pickup address"));
     }
 
     private CreateDonationRequest request() {
@@ -194,7 +188,11 @@ public class RestaurantDonationView {
             form.setDisable(false);
             publish.setDisable(false);
             if (error != null) {
-                message(status, "Publication unconfirmed. Check available donations before retrying.", true);
+                Throwable cause = error instanceof CompletionException ? error.getCause() : error;
+                String feedback = cause instanceof DonationClient.RequestRejectedException rejected
+                        ? rejected.getMessage()
+                        : "Publication unconfirmed. Check available donations before retrying.";
+                message(status, feedback, true);
                 return;
             }
             for (Row row : rows) {
@@ -203,7 +201,7 @@ public class RestaurantDonationView {
                 row.weight.clear();
             }
             for (TextField field : List.of(prepared, earliest, latest, expiry, minutes, condition, freshness,
-                    packaging, handling, place, latitude, longitude)) field.clear();
+                    packaging, handling, place)) field.clear();
             for (CheckBox box : List.of(custom, bring, returns)) box.setSelected(false);
             storage.getSelectionModel().clearSelection();
             message(status, "Published • " + saved.donationId(), false);

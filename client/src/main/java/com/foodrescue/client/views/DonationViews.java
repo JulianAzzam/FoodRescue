@@ -3,10 +3,8 @@ package com.foodrescue.client.views;
 import com.foodrescue.client.DonationClient;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
-import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
-import javafx.stage.Stage;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -20,18 +18,6 @@ public final class DonationViews {
 
     static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
             .withResolverStyle(ResolverStyle.STRICT);
-
-    public static Stage createWindow(Stage owner, DonationClient client, UUID accountId, boolean restaurant)
-            throws IOException {
-        Parent view = restaurant ? restaurant(client, accountId) : organization(client, accountId);
-        Stage window = new Stage();
-        window.initOwner(owner);
-        window.setTitle(restaurant ? "FoodRescue • Restaurant" : "FoodRescue • Organization");
-        window.setScene(new Scene(view, 1040, 720));
-        window.setMinWidth(900);
-        window.setMinHeight(550);
-        return window;
-    }
 
     public static Parent restaurant(DonationClient client, UUID id) throws IOException {
         var loader = new FXMLLoader(DonationViews.class.getResource("/restaurant-donation-view.fxml"));

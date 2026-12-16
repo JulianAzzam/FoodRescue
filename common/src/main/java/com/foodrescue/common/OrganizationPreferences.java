@@ -32,6 +32,10 @@ public class OrganizationPreferences {
     @Enumerated(EnumType.STRING)
     private List<AssignmentMode> preferredAssignmentModes = new ArrayList<>();
 
+    public static OrganizationPreferences unrestricted() {
+        return new OrganizationPreferences(List.of(), List.of(), false, false, 0, List.of());
+    }
+
     public OrganizationPreferences(List<String> acceptedCategories, List<String> excludedAllergens, boolean requireKosher, boolean requireHalal, double maxPickupDistanceKm, List<AssignmentMode> preferredAssignmentModes) {
         this.acceptedCategories = acceptedCategories == null ? new ArrayList<>() : new ArrayList<>(acceptedCategories);
         this.excludedAllergens = excludedAllergens == null ? new ArrayList<>() : new ArrayList<>(excludedAllergens);

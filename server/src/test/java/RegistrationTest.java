@@ -95,6 +95,16 @@ class RegistrationTest {
                 assertInstanceOf(Organization.class, user);
 
         assertNotNull(organization.getCode());
+        database.execute(entityManager -> {
+            var preferences = entityManager.find(Organization.class, organization.getId()).getPreferences();
+            assertTrue(preferences.getAcceptedCategories().isEmpty());
+            assertTrue(preferences.getExcludedAllergens().isEmpty());
+            assertFalse(preferences.isRequireKosher());
+            assertFalse(preferences.isRequireHalal());
+            assertEquals(0.0, preferences.getMaxPickupDistanceKm());
+            assertTrue(preferences.getPreferredAssignmentModes().isEmpty());
+            return null;
+        });
     }
 
     @Test

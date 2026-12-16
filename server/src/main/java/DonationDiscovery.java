@@ -34,8 +34,8 @@ final class DonationDiscovery {
         } else {
             restrictions.addAll(profile.dietaryRestrictions(donation));
             preferences.addAll(profile.preferenceMismatches(donation));
-            if (!profile.withinServiceArea(distance)) {
-                preferences.add(distance == null ? "Pickup distance unknown" : "Outside service area");
+            if (distance != null && !profile.withinServiceArea(distance)) {
+                preferences.add("Outside service area");
             }
         }
         if (org.getStorage() == null) restrictions.add("Storage information unavailable");
@@ -48,7 +48,11 @@ final class DonationDiscovery {
             String category = item.getCategory();
             if (category != null && !category.isBlank()) categories.add(category.strip());
         }
-        return new DonationSummary(donation.getId(), pickup == null ? null : pickup.getLabel(), distance,
+        String pickupLabel = pickup == null ? null : pickup.getLabel();
+        if ((pickupLabel == null || pickupLabel.isBlank()) && pickup != null && pickup.getAddress() != null) {
+            pickupLabel = pickup.getAddress().getStreet();
+        }
+        return new DonationSummary(donation.getId(), pickupLabel, distance,
                 List.copyOf(categories), quantity, donation.totalWeightKg(), donation.getLatestPickupAt(),
                 donation.getExpiresAt(), restrictions, preferences);
     }
