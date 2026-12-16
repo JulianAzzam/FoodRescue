@@ -40,6 +40,11 @@ class DirectAssignmentEndToEndTest {
         UUID outsiderId = UUID.randomUUID();
         UUID donationId = UUID.randomUUID();
         UUID overdueDonationId = UUID.randomUUID();
+        UUID lapsedReservationId = UUID.randomUUID();
+        UUID overdueDeliveryId = UUID.randomUUID();
+        UUID unconfirmedDeliveryId = UUID.randomUUID();
+        LocalDateTime overduePickup = now.minusMinutes(31);
+        LocalDateTime transporterConfirmation = now.minusMinutes(16);
         try (var database = new DatabaseAdapter(Persistence.createEntityManagerFactory("foodrescue", Map.of(
                 "jakarta.persistence.jdbc.driver", "org.h2.Driver",
                 "jakarta.persistence.jdbc.url", "jdbc:h2:mem:direct_assignment_" + UUID.randomUUID()
@@ -65,6 +70,19 @@ class DirectAssignmentEndToEndTest {
                 em.persist(new Donation(overdueDonationId, restaurantId, null, null, List.of(), AVAILABLE, null,
                         null, null, null, now, now, now.minusHours(1), now.minusMinutes(1), Duration.ofMinutes(30),
                         null, null, null, null, null));
+                em.persist(new Donation(lapsedReservationId, restaurantId, organizationId, null, List.of(),
+                        PENDING_ASSIGNMENT, AssignmentMode.ORGANIZATION_VOLUNTEER, null, null, null,
+                        now.minusHours(1), now.minusMinutes(10), now.minusHours(1), now.plusHours(1),
+                        Duration.ofMinutes(30), null, now.minusMinutes(9), null, null, null));
+                em.persist(new Donation(overdueDeliveryId, restaurantId, organizationId, volunteerId, List.of(),
+                        IN_TRANSIT, AssignmentMode.ORGANIZATION_VOLUNTEER, null, null, null,
+                        now.minusHours(1), overduePickup, now.minusHours(1), now.minusMinutes(20),
+                        Duration.ofMinutes(30), overduePickup, now.minusMinutes(45), null, null, null));
+                em.persist(new Donation(unconfirmedDeliveryId, restaurantId, organizationId, outsiderId, List.of(),
+                        AWAITING_CONFIRMATION, AssignmentMode.OPEN_VOLUNTEER, null, null, null,
+                        now.minusHours(1), transporterConfirmation, now.minusHours(1), now.minusMinutes(20),
+                        Duration.ofHours(1), now.minusMinutes(25), now.minusMinutes(45),
+                        transporterConfirmation, transporterConfirmation, null));
                 return null;
             });
             CountDownLatch deadlineSweepCompleted = new CountDownLatch(1);
@@ -88,6 +106,21 @@ class DirectAssignmentEndToEndTest {
                 server.listen();
                 assertTrue(deadlineSweepCompleted.await(10, TimeUnit.SECONDS));
                 assertEquals(EXPIRED, database.read(Donation.class, overdueDonationId).getStatus());
+                Donation released = database.read(Donation.class, lapsedReservationId);
+                assertEquals(AVAILABLE, released.getStatus());
+                assertNull(released.getOrganizationId());
+                assertNull(released.getAssignmentMode());
+                assertNull(released.getAssignmentRequestedAt());
+
+                Donation overdueDelivery = database.read(Donation.class, overdueDeliveryId);
+                assertEquals(INCOMPLETE, overdueDelivery.getStatus());
+                assertEquals(overduePickup, overdueDelivery.getOriginalPickupAt());
+                assertEquals(volunteerId, overdueDelivery.getVolunteerId());
+
+                Donation unconfirmedDelivery = database.read(Donation.class, unconfirmedDeliveryId);
+                assertEquals(INCOMPLETE, unconfirmedDelivery.getStatus());
+                assertEquals(transporterConfirmation, unconfirmedDelivery.getTransporterConfirmedAt());
+                assertNull(unconfirmedDelivery.getOrganizationConfirmedAt());
                 try (var anonymous = new FoodRescueClient("localhost", server.getPort())) {
                     anonymous.connect();
                     Response denied = anonymous.requestDirectReservation(donationId).get(5, TimeUnit.SECONDS);
