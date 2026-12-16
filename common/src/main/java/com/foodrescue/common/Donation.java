@@ -34,7 +34,7 @@ public class Donation {
     @Column(name = "volunteer_id", columnDefinition = "binary(16)")
     private UUID volunteerId;
 
-    // Last DEV-09 attempt, retained after transfer to reject replayed interruptions.
+    // Last attempt in this reservation, retained after transfer to reject replayed interruptions.
     @Column(columnDefinition = "binary(16)")
     private UUID transportAttemptId;
 
@@ -161,7 +161,14 @@ public class Donation {
         }
     }
     public DonationStatus getStatus() { return status; }
-    public void setStatus(DonationStatus status) { this.status = status; }
+    public void setStatus(DonationStatus status) {
+        if (status == DonationStatus.AVAILABLE || status == DonationStatus.PENDING_ASSIGNMENT
+                || status == DonationStatus.EXPIRED) {
+            // Release, expiry and new assignment invalidate the pointer. Incident history remains in its own rows.
+            transportAttemptId = null;
+        }
+        this.status = status;
+    }
     public AssignmentMode getAssignmentMode() { return assignmentMode; }
     public void setAssignmentMode(AssignmentMode assignmentMode) { this.assignmentMode = assignmentMode; }
     public Location getPickupLocation() { return pickupLocation; }

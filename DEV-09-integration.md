@@ -2,9 +2,9 @@
 
 ## JavaFX workspace
 
-Connect in ClientApp and choose **Open incident management**. The workspace uses
-incident-view.fxml. Tabs organize actions and never select an actor. Until DEV-04
-is integrated the server rejects protected requests. No client-side identity is sent.
+The incident workspace uses `incident-view.fxml`. Its application entry point
+belongs in the signed-in DEV-04 dashboard. Tabs organize actions and the server
+derives the actor from the session.
 
 - DEV-04 should open the workspace from DashboardView with the existing connection,
   limit visible tabs to the session role, wrap requests in IncidentView.send with
@@ -24,11 +24,12 @@ On a desktop with JavaFX, run this from the repository root in PowerShell.
 mvn test "-Dincident.ui=true" "-Dtest=DatabaseAdapterIntegrationTest#protectedIncidentRoutesOverOcsfWithRealTransactions" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-This opt-in scenario starts ClientApp with the existing H2 fixture and a loopback
-OCSF server. Only the test dispatcher supplies actors. It checks unauthenticated
-rejection, validates inputs, runs both replacement paths, submits reports from both
-roles, reviews and manages a block, and cancels then approves the permanent closure
-dialog. JavaFX scene snapshots go to server/target/incident-ui until the next clean.
+This opt-in scenario loads the incident workspace with the existing H2 fixture
+and a loopback OCSF server. Only the test dispatcher supplies actors. The test
+checks unauthenticated rejection, validates inputs, runs both replacement paths,
+submits reports from both roles, reviews and manages a block, and cancels then
+approves the permanent closure dialog. JavaFX scene snapshots go to
+`server/target/incident-ui` until the next clean.
 
 ## Session boundary (DEV-04)
 
@@ -81,10 +82,11 @@ include offerWithdrawnAt, withdrawnAt, withdrawnBy and beforePickup on transport
 For a database from an earlier DEV-09 build, backfill beforePickup=false, drop the
 unique constraint on transport_handovers.incident_id (multiple attempts per incident),
 and add nullable donations.transportAttemptId (binary UUID). Backfill the latest
-attempt ID per donation, checking open holds against the outgoing volunteer and
-incident. Resolve legacy holds missing a location before rollout. Hibernate update
-alone cannot safely infer these migrations. Check any enum constraints for
-TRANSPORTATION_DELAY before deployment.
+attempt ID only when it can be tied to the current reservation. Leave the pointer
+null for available, pending-assignment and expired donations. Reconcile open
+holds against the outgoing volunteer, incident and location before rollout.
+Hibernate update alone cannot safely infer these migrations. Check any enum
+constraints for `TRANSPORTATION_DELAY` before deployment.
 
 ## Interruption and assignment attempts
 
@@ -102,26 +104,18 @@ collects via DEV-07. There is no physical transfer, outgoing contact or confirma
 DEV-07 must allow a temporarily unassigned RESERVED donation and enforce its
 current volunteer on pickup, including after cancellation or expiry.
 
-### DEV-07 integration risk — stale transport attempts
+### DEV-07 integration and reservation changes
 
-DEV-07's current DonationLifecycle.releaseReservation clears the organization,
-volunteer and assignment fields but does not know about Donation.transportAttemptId.
-If an interrupted pre-pickup reservation is cancelled and the donation is reserved
-again, an old offer can appear current when the new reservation also has no
-volunteer. A delayed acceptance could then assign a driver from the previous
-reservation to the new one.
+`Donation.setStatus` invalidates the active handover pointer when a donation enters
+`AVAILABLE`, `EXPIRED` or `PENDING_ASSIGNMENT`. DEV-07 must apply these transitions
+under the donation write lock. Incident and handover records remain available for
+review. The pointer survives normal reassignment and pickup within a reservation.
 
-When integrating DEV-07, invalidate the old attempt under the donation write lock
-on cancellation, expiry, release and creation of a new reservation. Preserve the
-incident and handover rows for audit. Use a fresh reservation identity or generation
-to distinguish delayed requests across repeated reservations, even when the same
-volunteer returns. Do not clear the current attempt on an ordinary handover within
-the same reservation, where it protects against replayed interruption reports.
-
-Add a cross-branch regression that interrupts before pickup, publishes an offer,
-cancels and re-reserves the donation. Verify that the old offer is absent, old
-assignment and acceptance requests fail, and only the new reservation can proceed.
-This scenario depends on DEV-07 and is not covered by the standalone DEV-09 suite.
+The DEV-09 test suite exercises those state changes around an open offer. After
+integrating DEV-07, repeat the regression through the real cancellation and
+reservation endpoints. A fresh reservation identity is still needed to distinguish
+delayed first interruption reports when the same volunteer returns and both
+reservations have a null attempt ID.
 
 After pickup, only the receiving organization may withdraw an assigned, incomplete
 attempt. WITHDRAW_REPLACEMENT records the actor and time and creates a fresh UUID

@@ -232,7 +232,8 @@ public class TransportationIncidentService {
         });
     }
 
-    public record TransportRecord(Incident incident, DonationStatus status, TransportHandover handover) { }
+    public record TransportRecord(Incident incident, DonationStatus status, TransportHandover handover,
+                                  UUID currentAttemptId) { }
 
     public List<TransportRecord> transportationIncidents(UUID donationId, UUID actorId) {
         return database.execute(em -> {
@@ -258,7 +259,8 @@ public class TransportationIncidentService {
                 .getResultList().stream()
                 .filter(row -> !actorId.equals(d.getVolunteerId())
                         || actorId.equals(((Incident) row[0]).getReporterId()))
-                .map(row -> new TransportRecord((Incident) row[0], d.getStatus(), (TransportHandover) row[1]))
+                .map(row -> new TransportRecord((Incident) row[0], d.getStatus(), (TransportHandover) row[1],
+                        d.getTransportAttemptId()))
                 .toList();
 
     }

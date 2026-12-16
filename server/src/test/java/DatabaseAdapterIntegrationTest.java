@@ -1255,6 +1255,57 @@ class DatabaseAdapterIntegrationTest {
     }
 
     @Test
+    void cancellingReservationInvalidatesOldOfferAndPreservesHistory() {
+        startTrip();
+        UUID selected = candidate(AccountStatus.ACCEPTED, 20, true);
+        database.execute(em -> {
+            Donation d = em.find(Donation.class, trip.getId());
+            d.setOriginalPickupAt(null);
+            d.setStatus(DonationStatus.RESERVED);
+            return null;
+        });
+        transport.reportTransportationIncident(trip.getId(), outgoing, "Cannot collect", null, null);
+        UUID oldAttempt = currentTrip().getTransportAttemptId();
+        transport.offerReplacement(oldAttempt, owner, true);
+        assertEquals(oldAttempt, transport.availableOffers(selected).getFirst().handoverId());
+
+        database.execute(em -> {
+            Donation d = em.find(Donation.class, trip.getId(), LockModeType.PESSIMISTIC_WRITE);
+            d.setOrganizationId(null);
+            d.setStatus(DonationStatus.AVAILABLE);
+            return null;
+        });
+        assertNull(currentTrip().getTransportAttemptId());
+        database.execute(em -> {
+            Donation d = em.find(Donation.class, trip.getId(), LockModeType.PESSIMISTIC_WRITE);
+            d.setOrganizationId(owner);
+            d.setStatus(DonationStatus.PENDING_ASSIGNMENT);
+            d.setStatus(DonationStatus.RESERVED);
+            return null;
+        });
+
+        assertTrue(transport.availableOffers(selected).isEmpty());
+        assertThrows(IllegalStateException.class, () -> transport.acceptReplacement(oldAttempt, selected));
+        assertThrows(IllegalStateException.class, () -> transport.assignReplacement(oldAttempt, owner, selected, true));
+        var history = transport.transportationIncidents(trip.getId(), owner);
+        assertEquals(oldAttempt, history.getFirst().handover().getId());
+        assertNull(history.getFirst().currentAttemptId());
+
+        database.execute(em -> {
+            em.find(Donation.class, trip.getId(), LockModeType.PESSIMISTIC_WRITE).setVolunteerId(outgoing);
+            return null;
+        });
+        transport.reportTransportationIncident(trip.getId(), outgoing, "Cannot collect again", null, null);
+        UUID newAttempt = currentTrip().getTransportAttemptId();
+        assertNotEquals(oldAttempt, newAttempt);
+        transport.offerReplacement(newAttempt, owner, true);
+        assertEquals(List.of(newAttempt), transport.availableOffers(selected).stream()
+                .map(TransportationIncidentService.AvailableOffer::handoverId).toList());
+        transport.acceptReplacement(newAttempt, selected);
+        assertEquals(selected, currentTrip().getVolunteerId());
+    }
+
+    @Test
     void revokedAfterFirstConfirmationCannotReceiveCustody() {
         UUID selected = prepareHandover();
         transport.assignReplacement(handover, owner, selected, true);

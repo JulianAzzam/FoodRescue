@@ -1,9 +1,12 @@
-import com.foodrescue.client.ClientApp;
+import com.foodrescue.client.FoodRescueClient;
+import com.foodrescue.client.views.IncidentView;
 import com.foodrescue.common.*;
 import com.foodrescue.common.communication.Request;
 import com.foodrescue.common.communication.Response;
 import javafx.application.Platform;
+import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -33,21 +36,34 @@ public final class IncidentUiScenario {
             }
         };
         Platform.startup(() -> Platform.setImplicitExit(false));
-        ClientApp app = fx(ClientApp::new);
         try (var server = new FoodRescueServer("127.0.0.1", 0, dispatcher)) {
             server.listen();
-            window = fx(() -> {
-                Stage main = new Stage();
-                app.start(main);
-                return main;
+            exerciseWorkspace(server.getPort(), session, donation, driver, owner, next, admin);
+        } finally {
+            fx(() -> {
+                for (Window w : java.util.List.copyOf(Window.getWindows())) w.hide();
+                return null;
             });
-            input("serverHost", "127.0.0.1");
-            input("serverPort", Integer.toString(server.getPort()));
-            click("connect");
-            await(() -> !node("openIncidents").isDisabled());
-            click("openIncidents");
-            window = fx(() -> (Stage) Window.getWindows().stream()
-                    .filter(w -> w != window && w instanceof Stage).findFirst().orElseThrow());
+            Platform.exit();
+        }
+    }
+
+    private static void exerciseWorkspace(int port, AtomicReference<User> session, UUID donation,
+                                          Volunteer driver, Organization owner, Volunteer next, Admin admin)
+            throws Exception {
+        try (var client = new FoodRescueClient("127.0.0.1", port)) {
+            client.connect();
+            window = fx(() -> {
+                var loader = new FXMLLoader(IncidentView.class.getResource("/incident-view.fxml"));
+                var stage = new Stage();
+                double height = Math.min(780, javafx.stage.Screen.getPrimary().getVisualBounds().getHeight() - 55);
+                stage.setScene(new Scene(loader.load(), 1040, height));
+                IncidentView view = loader.getController();
+                view.setClient(client);
+                stage.setOnHidden(event -> view.dispose());
+                stage.show();
+                return stage;
+            });
             click("loadDonations");
             status("Authentication required");
             session.set(driver);
@@ -192,13 +208,6 @@ public final class IncidentUiScenario {
             input("notes", "Organization informed.");
             click("resolve");
             status("Decision recorded");
-        } finally {
-            fx(() -> {
-                app.stop();
-                for (Window w : java.util.List.copyOf(Window.getWindows())) w.hide();
-                return null;
-            });
-            Platform.exit();
         }
     }
 
@@ -227,7 +236,7 @@ public final class IncidentUiScenario {
             b.fire();
             return null;
         });
-        await(() -> window.getScene().lookup("#workspace") == null || !node("workspace").isDisabled());
+        await(() -> !node("workspace").isDisabled());
     }
 
     private static void status(String expected) throws Exception {
