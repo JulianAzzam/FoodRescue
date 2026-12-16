@@ -10,6 +10,7 @@
 <?import javafx.scene.layout.ColumnConstraints?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 
 <VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
@@ -20,7 +21,12 @@
         <Insets top="16" right="16" bottom="16" left="16"/>
     </padding>
 
-    <Label text="My menu" style="-fx-font-size: 20px; -fx-font-weight: bold;"/>
+    <HBox alignment="CENTER_LEFT" spacing="10">
+        <Label text="My menu" style="-fx-font-size: 20px; -fx-font-weight: bold;"/>
+        <Region HBox.hgrow="ALWAYS"/>
+        <!-- Shown only when opened from the restaurant dashboard -->
+        <Button fx:id="backButton" text="Back to dashboard" onAction="#handleBack"/>
+    </HBox>
 
     <!-- The restaurant's current menu items -->
     <TableView fx:id="menuTable" VBox.vgrow="ALWAYS">

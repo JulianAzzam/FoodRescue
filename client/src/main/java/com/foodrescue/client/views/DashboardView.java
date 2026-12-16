@@ -3,6 +3,7 @@ package com.foodrescue.client.views;
 import com.foodrescue.client.ClientApp;
 
 import javafx.fxml.FXML;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
 import com.foodrescue.common.communication.LoginResponse;
@@ -50,5 +51,20 @@ public class DashboardView {
         dashboardTitle.setText(title);
         welcomeLabel.setText("Welcome, " + session.getName());
         roleLabel.setText("Account type: " + role);
+
+        // The actions each role can open from its dashboard
+        actionsContainer.getChildren().clear();
+        if (role == UserRole.RESTAURANT) {
+            actionsContainer.getChildren().add(
+                    actionButton("Manage my menu", () -> app.showMenuView()));   // DEV-05
+        }
+    }
+
+    private Button actionButton(String text, Runnable action) {
+        Button button = new Button(text);
+        button.setPrefWidth(240);
+        button.setStyle("-fx-background-color: #23764b; -fx-text-fill: white; -fx-padding: 10 20;");
+        button.setOnAction(event -> action.run());
+        return button;
     }
 }
