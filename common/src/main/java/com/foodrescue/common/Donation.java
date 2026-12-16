@@ -24,21 +24,21 @@ public class Donation {
     }
 
     @Id
-    @Column(columnDefinition = "binary(16)")
+    @Column(columnDefinition = "char(36)")
     private UUID id;
-    @Column(name = "restaurant_id", columnDefinition = "binary(16)")
+    @Column(name = "restaurant_id", columnDefinition = "char(36)")
     private UUID restaurantId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "restaurant_id", insertable = false, updatable = false)
     private Restaurant restaurant;
-    @Column(name = "organization_id", columnDefinition = "binary(16)")
+    @Column(name = "organization_id", columnDefinition = "char(36)")
     private UUID organizationId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "organization_id", insertable = false, updatable = false)
     private Organization organization;
-    @Column(name = "volunteer_id", columnDefinition = "binary(16)")
+    @Column(name = "volunteer_id", columnDefinition = "char(36)")
     private UUID volunteerId;
 
     @ManyToOne(fetch = FetchType.LAZY)

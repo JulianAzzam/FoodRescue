@@ -10,5 +10,19 @@ public enum RequestType {
     GET_DONATIONS,
     GET_INCIDENT,
     GET_SETTINGS,
-    GET_USERS
+    GET_USERS,
+
+    // DEV-04: Authentication, Registration & Approval
+    REGISTER,
+    LOGIN,
+    LOGOUT,
+    GET_REGISTRATION_REQUESTS,
+    APPROVE_REGISTRATION,
+    REJECT_REGISTRATION,
+
+    // DEV-05: Restaurant menu (the restaurant is taken from the session)
+    GET_MY_MENU,
+    ADD_MENU_ITEM,
+    UPDATE_MENU_ITEM,
+    REMOVE_MENU_ITEM
 }

@@ -14,7 +14,7 @@ public class Storage {
     protected Storage() { }
 
     @Id
-    @Column(columnDefinition = "binary(16)")
+    @Column(columnDefinition = "char(36)")
     private UUID id;
     private double capacityKg;
     private double currentLoadKg;
