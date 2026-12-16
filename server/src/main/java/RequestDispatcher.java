@@ -1,3 +1,5 @@
+import com.foodrescue.common.communication.CreateDonationRequest;
+import com.foodrescue.common.communication.DonationSearch;
 import com.foodrescue.common.communication.Request;
 import com.foodrescue.common.communication.Response;
 import com.foodrescue.common.User;
@@ -86,10 +88,19 @@ public class RequestDispatcher {
                 }
                 case GET_MENU -> menus.getMenu(requireId(request));
                 case GET_MENU_ITEM -> menus.getMenuItem(requireId(request));
-                case GET_DONATION -> donations.getDonation(requireId(request));
+                case GET_DONATION_MENU -> donations.getDonationMenu(requireId(request));
+                case CREATE_DONATION -> {
+                    if (!(request.getPayload() instanceof CreateDonationRequest input)) {
+                        throw new IllegalArgumentException("Donation request required");
+                    }
+                    yield DonationMapper.details(donations.createDonation(DonationMapper.draft(input)));
+                }
+                case GET_DONATION -> DonationMapper.details(donations.getDonation(requireId(request)));
                 case GET_DONATIONS -> {
-                    requireNoPayload(request);
-                    yield donations.getDonations();
+                    if (!(request.getPayload() instanceof DonationSearch search)) {
+                        throw new IllegalArgumentException("Organization search required");
+                    }
+                    yield donations.discoverDonations(search);
                 }
                 case GET_INCIDENT -> incidents.getIncident(requireId(request));
                 case GET_SETTINGS -> settings.getSettings(requireId(request));

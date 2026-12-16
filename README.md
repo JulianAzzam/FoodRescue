@@ -582,6 +582,30 @@ mvn -pl client javafx:run
 
 You can start multiple client instances to test communication between users.
 
+### Donation creation and discovery (DEV-06)
+
+For an isolated demo, run `DonationDemo.main()` in IntelliJ from
+`server/src/test/java` with the server test classpath and JDK 25. This starts
+a loopback OCSF server, a JavaFX client and an in-memory H2 database. Closing
+the window discards the sample data. No MySQL credentials are needed.
+
+1. In **Restaurant**, select one or more dishes and enter the quantity and kg
+   per unit. Use local times in `YYYY-MM-DD HH:mm` format. Choose a future
+   latest pickup and a later consumption deadline.
+2. Enter a delivery duration in minutes, complete the food and storage fields
+   and select **Publish donation**.
+3. Switch to **Organization**. Use **All available** and **Apply / Refresh**
+   to see mismatches. Filter by **Dessert** to see the sample nut restriction.
+4. To run the optional JavaFX integration check, pass `--check` to
+   `DonationDemo` on a desktop with JavaFX support. Look for
+   `Donation UI check passed`. This is separate from the Maven unit tests.
+
+For local development with MySQL, start the configured server, connect
+`ClientApp`, choose a role, enter an approved account UUID and select **Open donations**.
+Restaurants need a persisted menu. The UUID selector is for development only.
+Account approval checks do not authenticate the caller. Replace the selector
+with session identity when login is integrated.
+
 ## OCSF Communication
 Build all modules and run the socket integration tests:
 

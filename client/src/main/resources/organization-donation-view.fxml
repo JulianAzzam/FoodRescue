@@ -1,3 +1,50 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<?import javafx.scene.layout.VBox?>
-<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.foodrescue.client.views.OrganizationDonationView" />
+<?import java.lang.String?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.foodrescue.client.views.OrganizationDonationView"
+      style="-fx-font-family: 'Segoe UI'; -fx-font-size: 14px; -fx-background-color: #f1f5f2; -fx-accent: #18755c; -fx-focus-color: #218265;">
+    <fx:define>
+        <String fx:id="cardStyle" fx:value="-fx-background-color: white; -fx-background-radius: 10; -fx-border-color: #dbe5df; -fx-border-radius: 10; -fx-padding: 16;"/>
+        <String fx:id="sectionStyle" fx:value="-fx-font-size: 17px; -fx-font-weight: bold;"/>
+        <String fx:id="hintStyle" fx:value="-fx-font-size: 12px; -fx-text-fill: #51695f;"/>
+        <String fx:id="warningStyle" fx:value="-fx-text-fill: #994420; -fx-font-weight: bold;"/>
+        <String fx:id="goodStyle" fx:value="-fx-text-fill: #116649; -fx-font-weight: bold;"/>
+    </fx:define>
+    <VBox spacing="5" style="-fx-background-color: #123e35; -fx-padding: 18 26;">
+        <Label text="FOODRESCUE    /    ORGANIZATION" style="-fx-font-size: 11px; -fx-text-fill: #a6e3bf; -fx-font-weight: bold;"/>
+        <Label text="Available donations" style="-fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: white;"/>
+    </VBox>
+    <VBox spacing="14" VBox.vgrow="ALWAYS" style="-fx-padding: 18 22;">
+        <VBox fx:id="filters" spacing="10" style="$cardStyle">
+            <HBox spacing="10" alignment="CENTER_LEFT">
+                <ComboBox fx:id="mode" prefWidth="200"/>
+                <Label text="Sort by"/>
+                <ComboBox fx:id="sort" prefWidth="166"/>
+                <CheckBox fx:id="descending" text="Descending"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button text="Reset" onAction="#reset"/>
+                <Button fx:id="search" text="Apply / Refresh" onAction="#refresh"
+                        style="-fx-base: #116649; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 9 18;"/>
+            </HBox>
+            <FlowPane hgap="10" vgap="8">
+                <TextField fx:id="category" promptText="Food category" prefWidth="144"/>
+                <TextField fx:id="distance" promptText="Max km" prefWidth="90"/>
+                <TextField fx:id="min" promptText="Min units" prefWidth="92"/>
+                <TextField fx:id="max" promptText="Max units" prefWidth="92"/>
+                <TextField fx:id="from" promptText="Deadline from" prefWidth="165"/>
+                <TextField fx:id="until" promptText="Deadline to" prefWidth="165"/>
+            </FlowPane>
+            <Label text="Optional filters   •   Pickup deadlines use YYYY-MM-DD HH:mm   •   Select a row for food details." style="$hintStyle"/>
+        </VBox>
+        <Label fx:id="status" wrapText="true"/>
+        <HBox spacing="14" VBox.vgrow="ALWAYS">
+            <TableView fx:id="results" HBox.hgrow="ALWAYS" minWidth="510" prefWidth="660" fixedCellSize="44"/>
+            <ScrollPane fitToWidth="true" minWidth="246" prefWidth="310" maxWidth="340"
+                        style="-fx-background: #f1f5f2; -fx-background-color: #f1f5f2;">
+                <VBox fx:id="details" spacing="10" style="$cardStyle"/>
+            </ScrollPane>
+        </HBox>
+    </VBox>
+</VBox>
