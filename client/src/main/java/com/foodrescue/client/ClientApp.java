@@ -13,6 +13,7 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import com.foodrescue.client.views.LoginView;
 import com.foodrescue.common.communication.LoginResponse;
+import com.foodrescue.client.views.RegistrationView;
 
 public class ClientApp extends Application {
     private final TextField host = new TextField(System.getenv().getOrDefault("SERVER_HOST", "localhost"));
@@ -164,6 +165,25 @@ public class ClientApp extends Application {
 
         } catch (IOException failure) {
             status.setText("Could not load the login screen.");
+        }
+    }
+
+    public void showRegistrationView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/registration-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            RegistrationView controller = loader.getController();
+            controller.setApp(this);
+
+            stage.setTitle("FoodRescue — Registration");
+            stage.setScene(new Scene(root, 450, 700));
+
+        } catch (IOException failure) {
+            status.setText("Could not load the registration screen.");
         }
     }
 

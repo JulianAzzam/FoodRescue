@@ -20,7 +20,10 @@ public class LoginView {
     @FXML private Label statusLabel;
 
     public void initialize() { }
-    @FXML public void handleOpenRegistration() { throw new UnsupportedOperationException(); }
+    @FXML
+    public void handleOpenRegistration() {
+        app.showRegistrationView();
+    }
 
     private ClientApp app;
 
