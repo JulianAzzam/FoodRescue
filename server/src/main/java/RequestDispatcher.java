@@ -7,6 +7,8 @@ import com.foodrescue.common.RegistrationForm;
 import com.foodrescue.common.communication.LoginRequest;
 import com.foodrescue.common.communication.LoginResponse;
 import com.foodrescue.common.communication.RejectRegistrationRequest;
+import com.foodrescue.common.communication.MenuItemData;
+import com.foodrescue.common.MenuItem;
 import java.util.ArrayList;
 import java.io.Serializable;
 import java.util.List;
@@ -157,6 +159,39 @@ public class RequestDispatcher {
 
                     yield null;
                 }
+
+                // DEV-05: Restaurant menu. The restaurant is the logged-in user,
+                // so a restaurant can only ever see and change its own menu.
+                case GET_MY_MENU -> {
+                    User restaurant = requireRestaurant(request);
+                    ArrayList<MenuItemData> items = new ArrayList<>();
+                    for (MenuItem item : menus.getMenu(restaurant.getId()).getItems()) {
+                        items.add(toData(item));
+                    }
+                    yield items;
+                }
+
+                case ADD_MENU_ITEM -> {
+                    User restaurant = requireRestaurant(request);
+                    MenuItemData data = requireData(
+                            requirePayload(request, AuthenticatedPayload.class), MenuItemData.class);
+                    yield toData(menus.addMenuItem(restaurant.getId(), toItem(data)));
+                }
+
+                case UPDATE_MENU_ITEM -> {
+                    User restaurant = requireRestaurant(request);
+                    MenuItemData data = requireData(
+                            requirePayload(request, AuthenticatedPayload.class), MenuItemData.class);
+                    yield toData(menus.updateMenuItem(restaurant.getId(), data.getId(), toItem(data)));
+                }
+
+                case REMOVE_MENU_ITEM -> {
+                    User restaurant = requireRestaurant(request);
+                    UUID itemId = requireData(
+                            requirePayload(request, AuthenticatedPayload.class), UUID.class);
+                    menus.removeMenuItem(restaurant.getId(), itemId);
+                    yield null;
+                }
             };
             return Response.success(request.getRequestId(), toPayload(result));
         } catch (UnsupportedOperationException failure) {
@@ -249,6 +284,26 @@ public class RequestDispatcher {
         Authorization.requireRole(user, UserRole.ADMIN);
 
         return payload;
+    }
+
+    /** DEV-05: the session's user, who must be a restaurant. */
+    private User requireRestaurant(Request request) {
+        AuthenticatedPayload payload = requirePayload(request, AuthenticatedPayload.class);
+        User user = authentication.getSessionUser(payload.getSessionId());
+        Authorization.requireRole(user, UserRole.RESTAURANT);
+        return user;
+    }
+
+    /** DEV-05: entity -> DTO, so it can travel over OCSF. */
+    private static MenuItemData toData(MenuItem item) {
+        return new MenuItemData(item.getId(), item.getName(), item.getCategory(),
+                item.isKosher(), item.isHalal(), item.getAllergens(), item.getIngredients());
+    }
+
+    /** DEV-05: DTO -> entity, for MenuController. The id stays null for a new item. */
+    private static MenuItem toItem(MenuItemData data) {
+        return new MenuItem(data.getId(), data.getName(), data.isKosher(), data.isHalal(),
+                data.getAllergens(), data.getIngredients(), data.getCategory());
     }
 
     private <T> T requireData(AuthenticatedPayload payload, Class<T> type) {

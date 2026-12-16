@@ -20,6 +20,7 @@ import com.foodrescue.common.communication.Request;
 import com.foodrescue.common.communication.RequestType;
 import javafx.scene.control.Alert;
 import com.foodrescue.client.views.DashboardView;
+import com.foodrescue.client.views.MenuView;
 import com.foodrescue.common.enums.UserRole;
 
 public class ClientApp extends Application {
@@ -230,6 +231,26 @@ public class ClientApp extends Application {
 
         } catch (IOException failure) {
             status.setText("Could not load the dashboard.");
+        }
+    }
+
+    /** DEV-05: the restaurant's menu screen, opened from the restaurant dashboard. */
+    public void showMenuView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/menu-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            MenuView controller = loader.getController();
+
+            stage.setTitle("FoodRescue — My menu");
+            stage.setScene(new Scene(root, 760, 620));
+            controller.setApp(this);
+
+        } catch (IOException failure) {
+            status.setText("Could not load the menu screen.");
         }
     }
 
