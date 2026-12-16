@@ -1,7 +1,6 @@
 import com.foodrescue.client.ClientApp;
 import com.foodrescue.common.*;
-import com.foodrescue.common.communication.Request;
-import com.foodrescue.common.communication.Response;
+import com.foodrescue.server.persistence.DatabaseAdapter;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.*;
@@ -16,22 +15,26 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Optional desktop smoke test, run with -Dincident.ui=true using the existing H2 fixture. */
 public final class IncidentUiScenario {
+    private static Stage mainWindow;
     private static Stage window;
 
     public static void run(UUID donation, Volunteer driver, Organization owner, Volunteer next, Admin admin)
             throws Exception {
-        var session = new AtomicReference<User>();
-        RequestDispatcher dispatcher = new RequestDispatcher() {
-            @Override public Response dispatch(Request request) {
-                return dispatch(request, session.get());
+        String hash = PasswordHasher.hashPassword("Rescue123");
+        DatabaseAdapter.getInstance().execute(em -> {
+            // A legacy donation can have a partial set of restaurant declarations.
+            em.find(Donation.class, donation).setPackaging("Sealed containers");
+            for (User actor : java.util.List.of(driver, owner, next, admin)) {
+                em.find(User.class, actor.getId()).setPasswordHash(hash);
             }
-        };
+            return null;
+        });
+        RequestDispatcher dispatcher = new RequestDispatcher();
         Platform.startup(() -> Platform.setImplicitExit(false));
         ClientApp app = fx(ClientApp::new);
         try (var server = new FoodRescueServer("127.0.0.1", 0, dispatcher)) {
@@ -41,16 +44,13 @@ public final class IncidentUiScenario {
                 app.start(main);
                 return main;
             });
+            mainWindow = window;
             input("serverHost", "127.0.0.1");
             input("serverPort", Integer.toString(server.getPort()));
             click("connect");
-            await(() -> !node("openIncidents").isDisabled());
-            click("openIncidents");
-            window = fx(() -> (Stage) Window.getWindows().stream()
-                    .filter(w -> w != window && w instanceof Stage).findFirst().orElseThrow());
-            click("loadDonations");
-            status("Authentication required");
-            session.set(driver);
+            await(() -> app.getClient() != null && app.getClient().isConnected()
+                    && window.getScene().lookup("#connect") == null);
+            open(app, driver);
             click("loadDonations");
             select("donation");
             click("reportTransport");
@@ -70,8 +70,7 @@ public final class IncidentUiScenario {
             assertTrue(fx(() -> node("reportTransport").isDisabled()));
             capture("volunteer");
 
-            session.set(owner);
-            tab(2);
+            open(app, owner);
             click("loadDonations");
             select("donation");
             click("loadOrganization");
@@ -81,7 +80,7 @@ public final class IncidentUiScenario {
             capture("organization");
             click("publish");
             status("Offer opened");
-            session.set(next);
+            open(app, next);
             tab(1);
             click("loadOffers");
             fx(() -> {
@@ -95,26 +94,26 @@ public final class IncidentUiScenario {
             status("Confirmation saved");
             click("loadPickup");
             assertTrue(fx(() -> node("confirmIncoming").isDisabled()));
-            session.set(driver);
-            tab(0);
+            open(app, driver);
+            click("loadDonations");
+            select("donation");
             click("loadOutgoing");
             click("confirmOutgoing");
             status("Both confirmed");
 
-            session.set(next);
+            open(app, next);
             click("loadDonations");
             select("donation");
             input("breakdown", "Vehicle needs assistance.");
             input("latitude", "32.09");
             input("longitude", "34.80");
             click("reportTransport");
-            tab(3);
+            tab(2);
             input("problem", "Broken seal");
             input("description", "Package seal came loose at the second stop.");
             click("submitSafety");
             status("Safety report submitted");
-            session.set(owner);
-            tab(2);
+            open(app, owner);
             click("loadDonations");
             select("donation");
             click("loadOrganization");
@@ -133,31 +132,38 @@ public final class IncidentUiScenario {
             select("candidates");
             click("assign");
             status("Replacement assigned");
-            session.set(driver);
+            open(app, driver);
             tab(1);
             click("myPickups");
             select("pickups");
             click("loadPickup");
             click("confirmIncoming");
-            session.set(next);
-            tab(0);
+            open(app, next);
+            click("loadDonations");
+            select("donation");
             click("loadOutgoing");
             click("confirmOutgoing");
             status("Both confirmed");
-            session.set(owner);
-            tab(3);
+            open(app, owner);
+            tab(1);
+            click("loadDonations");
+            select("donation");
             input("problem", "Damaged packaging");
             input("description", "The outer seal was broken during transport.");
             capture("food-safety");
             click("submitSafety");
             status("Safety report submitted");
 
-            session.set(admin);
-            tab(4);
+            open(app, admin);
             click("activeCases");
             select("cases");
             click("inspect");
             status("Donation loaded");
+            String inspection = fx(() -> ((TextArea) node("inspection")).getText());
+            assertTrue(inspection.contains("Packaging: Sealed containers"));
+            assertTrue(inspection.contains("Handling: Not provided"));
+            assertFalse(inspection.contains("Restaurant declarations unavailable"));
+            assertFalse(inspection.contains(": null"));
             input("lookupId", donation.toString());
             click("lookup");
             status("Donation loaded");
@@ -200,6 +206,33 @@ public final class IncidentUiScenario {
             });
             Platform.exit();
         }
+    }
+
+    private static void open(ClientApp app, User actor) throws Exception {
+        if (window != mainWindow) {
+            fx(() -> { app.logout(); return null; });
+            await(() -> app.getCurrentSession() == null && !window.isShowing());
+            window = mainWindow;
+        }
+        input("emailField", actor.getEmail());
+        input("passwordField", "Rescue123");
+        click("loginButton");
+        await(() -> app.getCurrentSession() != null);
+        assertEquals(actor.getId(), fx(() -> app.getCurrentSession().getUserId()));
+        window = fx(() -> {
+            mainWindow.getScene().getRoot().lookupAll(".button").stream()
+                    .filter(Button.class::isInstance).map(Button.class::cast)
+                    .filter(b -> "Incident management".equals(b.getText())).findFirst().orElseThrow().fire();
+            return Window.getWindows().stream().filter(Stage.class::isInstance).map(Stage.class::cast)
+                    .filter(stage -> stage.getScene().lookup("#workspace") != null).findFirst().orElseThrow();
+        });
+        var expected = switch (Authorization.getUserRole(actor)) {
+            case ADMIN -> java.util.List.of("Administration");
+            case ORGANIZATION -> java.util.List.of("Organization", "Food safety");
+            case VOLUNTEER -> java.util.List.of("Volunteer", "Replacement offers", "Food safety");
+            default -> throw new AssertionError();
+        };
+        assertEquals(expected, fx(() -> ((TabPane) node("tabs")).getTabs().stream().map(Tab::getText).toList()));
     }
 
     private static void closure(boolean approve) throws Exception {

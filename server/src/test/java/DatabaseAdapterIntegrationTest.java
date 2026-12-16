@@ -1461,6 +1461,86 @@ class DatabaseAdapterIntegrationTest {
     }
 
     @Test
+    void cancellationAndRebookingInvalidateOldOffersAndInterruptionTokens() throws Exception {
+        startTrip();
+        UUID replacement = candidate(AccountStatus.ACCEPTED, 12, true);
+        database.execute(em -> {
+            Donation d = em.find(Donation.class, trip.getId());
+            d.setStatus(DonationStatus.AVAILABLE);
+            d.setOrganizationId(null);
+            d.setVolunteerId(null);
+            d.setOriginalPickupAt(null);
+            d.setPickupLocation(Location.addressOnly(null, "Restaurant reception"));
+            d.setStorageRequirement(com.foodrescue.common.enums.StorageRequirement.REFRIGERATED);
+            em.find(Volunteer.class, outgoing).setVehicle(vehicle());
+            em.find(Volunteer.class, outgoing).getVehicle().setHasRefrigeration(true);
+            return null;
+        });
+        Class.forName("ReservationScenario").getMethod("rebook", UUID.class, UUID.class, UUID.class, UUID.class)
+                .invoke(null, trip.getId(), owner, outgoing, replacement);
+    }
+
+    @Test
+    void pendingReplacementReservesVolunteerAcrossLifecycleUntilDeadline() throws Exception {
+        UUID replacement = prepareHandover();
+        transport.assignReplacement(handover, owner, replacement, true);
+        Donation other = createTestDonation(DonationStatus.AVAILABLE, null);
+        database.execute(em -> {
+            Donation d = em.find(Donation.class, other.getId());
+            d.setOrganizationId(null);
+            d.setVolunteerId(null);
+            d.addItem(new DonationItem(null, "Rice", false, false, null, null, 1, 5));
+            return null;
+        });
+        Class.forName("ReservationScenario").getMethod("compete", UUID.class, UUID.class, UUID.class, UUID.class)
+                .invoke(null, trip.getId(), other.getId(), owner, replacement);
+    }
+
+    @Test
+    void expiredCollectionReleasesReservationAndPreservesAttemptHistory() {
+        startTrip();
+        UUID next = candidate(AccountStatus.ACCEPTED, 12, true);
+        database.execute(em -> {
+            Donation d = em.find(Donation.class, trip.getId());
+            d.setStatus(DonationStatus.RESERVED);
+            d.setOriginalPickupAt(null);
+            return null;
+        });
+        transport.reportTransportationIncident(trip.getId(), outgoing, "Vehicle unavailable", null, null);
+        UUID attempt = currentTrip().getTransportAttemptId();
+        transport.offerReplacement(attempt, owner, true);
+        database.execute(em -> {
+            em.find(Donation.class, trip.getId()).setLatestPickupAt(LocalDateTime.now().minusSeconds(1));
+            return null;
+        });
+        assertThrows(IllegalStateException.class, () -> transport.acceptReplacement(attempt, next));
+        Donation expired = currentTrip();
+        assertEquals(DonationStatus.EXPIRED, expired.getStatus());
+        assertNull(expired.getOrganizationId());
+        assertNull(expired.getTransportAttemptId());
+        assertNotNull(database.read(TransportHandover.class, attempt));
+    }
+
+    @Test
+    void refrigeratedVehiclesCannotAcceptFrozenOrDowngradedTasks() {
+        UUID refrigerated = prepareHandover();
+        UUID warm = candidate(AccountStatus.ACCEPTED, 12, false);
+        database.execute(em -> {
+            em.find(Donation.class, trip.getId()).setStorageRequirement(com.foodrescue.common.enums.StorageRequirement.FROZEN);
+            return null;
+        });
+        assertTrue(transport.offerReplacement(handover, owner, false).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> transport.assignReplacement(handover, owner, refrigerated, false));
+        database.execute(em -> {
+            em.find(Donation.class, trip.getId()).setStorageRequirement(com.foodrescue.common.enums.StorageRequirement.REFRIGERATED);
+            return null;
+        });
+        assertThrows(IllegalArgumentException.class, () -> transport.assignReplacement(handover, owner, warm, false));
+        assertEquals(List.of(refrigerated), transport.offerReplacement(handover, owner, false));
+        assertTrue(currentHandover().getNeedsColdChain());
+    }
+
+    @Test
     void protectedIncidentRoutesOverOcsfWithRealTransactions() throws Exception {
         runIncidentScenario("IncidentSocketScenario");
         if (Boolean.getBoolean("incident.ui")) {

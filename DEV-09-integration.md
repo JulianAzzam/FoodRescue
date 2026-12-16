@@ -2,19 +2,42 @@
 
 ## JavaFX workspace
 
-Connect in ClientApp and choose **Open incident management**. The workspace uses
-incident-view.fxml. Tabs organize actions and never select an actor. Until DEV-04
-is integrated the server rejects protected requests. No client-side identity is sent.
+Connect and sign in, then choose **Incident management** on the volunteer,
+organization or administrator dashboard. The workspace uses the existing OCSF
+connection, displays role-specific tabs and closes on session change or disconnect.
 
-- DEV-04 should open the workspace from DashboardView with the existing connection,
-  limit visible tabs to the session role, wrap requests in IncidentView.send with
-  AuthenticatedPayload and close the window on logout or session change.
 - **My donations** uses the authenticated volunteer or receiving organization to
   list associated donations, including former carriers for safety reporting. **My assignments** discovers pending pickups even for
   direct assignments. No manual UUID entry is required. Administrators can select
   active donations, blocked donations or reports, or optionally search by exact ID.
-- DEV-06/07 can preselect a donation when opening the workspace. DEV-08 can link to
-  the pending pickup from an assignment notification. Use refresh for external changes.
+- Notifications show the event and relevant IDs. Open the workspace and refresh
+  the relevant list to see external changes. There is no automatic preselection
+  or notification deep link.
+
+## Verification scope
+
+On 2026-12-17, `mvn clean test` passed 211 tests with zero failures, errors or
+skips. The separate desktop command below passed after the administrator view
+was corrected to show supplied declarations and mark missing values as
+"Not provided". The scenario checks a partially populated legacy donation.
+
+The integrated branch was tested against a fresh Hibernate H2 schema using the
+production OCSF dispatcher, login and JavaFX client. The full suite covers
+registration and approval, authentication, menu management, donation creation
+and search, persistence and communication alongside SUC-20 through SUC-23.
+
+| Area | Checks exercised |
+| --- | --- |
+| Transportation | Delay without suspension, interruption before and after collection, direct and open replacement, withdrawal, two-party confirmation, original delivery and food deadlines |
+| Safety and administration | Reporting by volunteer and organization, past-carrier permissions, review and resolution, independent and report-based blocks, unblock, stale decisions, permanent closure and audit history |
+| Concurrency and lifecycle | Competing acceptances, direct assignment versus open acceptance, one volunteer across tasks, expiry, cancellation and rebooking with stale attempts |
+| Sessions and delivery | Four authenticated socket clients, targeted notifications, rejected requests, subscriber failure after commit, blocked account, logout and rejected token reuse |
+
+The development schema uses CHAR(36) UUIDs. These tests exercise new tables and
+foreign keys on H2. An existing MySQL database was unavailable. Validate migrations
+against a copy of the target schema before deploying. The desktop scenario uses
+fixture accounts and donations. Restaurant, registration and menu coverage comes
+from the automated suite, not an interactive desktop walkthrough.
 
 ### Desktop verification
 
@@ -25,23 +48,20 @@ mvn test "-Dincident.ui=true" "-Dtest=DatabaseAdapterIntegrationTest#protectedIn
 ```
 
 This opt-in scenario starts ClientApp with the existing H2 fixture and a loopback
-OCSF server. Only the test dispatcher supplies actors. It checks unauthenticated
-rejection, validates inputs, runs both replacement paths, submits reports from both
+OCSF server. The socket test logs in four accounts over separate connections.
+The desktop test signs in through JavaFX, opens the dashboard workspace, checks
+role-specific tabs and logout, runs both replacement paths, submits reports from both
 roles, reviews and manages a block, and cancels then approves the permanent closure
 dialog. JavaFX scene snapshots go to server/target/incident-ui until the next clean.
 
 ## Session boundary (DEV-04)
 
-The default OCSF dispatcher has no authenticated user. All new routes fail closed.
-The legacy single-ID GET_INCIDENT controller also denies access without an administrator.
-The socket test supplies identities inside the test server only.
-
-After integrating DEV-04, validate AuthenticatedPayload on every protected request.
-Resolve the user with AuthenticationController.getSessionUser(payload.getSessionId()).
-Pass the resolved User to RequestDispatcher.dispatch(Request, User) with a Request containing
-the original request ID, type and payload.getData(). Reject expired sessions and inactive
-accounts. Never deserialize a user as the session identity. Assignment.replacementId is
-the proposed replacement, never the actor. Retain the service relationship and role checks.
+Incident requests carry an AuthenticatedPayload. RequestDispatcher resolves
+the token with AuthenticationController.getSessionUser, checks account status
+and passes the original request ID, type and unwrapped data to the incident
+handlers. GET_INCIDENT requires an administrator. The socket and desktop tests
+use the production login and dispatcher with H2 fixture accounts.
+Assignment.replacementId is the proposed replacement, never the actor.
 
 ## Payloads
 
@@ -80,16 +100,18 @@ Existing databases must allow a null incidentId on administrative_decisions and
 include offerWithdrawnAt, withdrawnAt, withdrawnBy and beforePickup on transport_handovers.
 For a database from an earlier DEV-09 build, backfill beforePickup=false, drop the
 unique constraint on transport_handovers.incident_id (multiple attempts per incident),
-and add nullable donations.transportAttemptId (binary UUID). Backfill the latest
+and add nullable donations.transportAttemptId (CHAR(36)). Migrate existing
+binary UUIDs and their foreign keys to CHAR(36). Backfill the latest
 attempt ID per donation, checking open holds against the outgoing volunteer and
 incident. Resolve legacy holds missing a location before rollout. Hibernate update
 alone cannot safely infer these migrations. Check any enum constraints for
-TRANSPORTATION_DELAY before deployment.
+TRANSPORTATION_DELAY on incidents and the expanded NotificationType values
+on notifications before deployment.
 
 ## Interruption and assignment attempts
 
 Use GET_INCIDENT_DONATIONS to obtain DonationChoice.attemptId, including null for
-the first trip. Echo it as Interruption.expectedAttemptId. An interruption creates
+legacy trips. Echo it as Interruption.expectedAttemptId. An interruption creates
 the incident and its first attempt in one locked transaction. After collection,
 coordinates are required. REPORT_FOOD_LOCATION is retired. A delay still uses
 TransportReport and does not suspend the donation. Refresh choices after reassignment.
@@ -99,29 +121,17 @@ point before pickup. The server uses the restaurant pickup, clears the outgoing
 volunteer and accepts either direct or open reassignment. Offer.beforePickup
 distinguishes a collection deadline from a delivery deadline. The new volunteer
 collects via DEV-07. There is no physical transfer, outgoing contact or confirmation.
-DEV-07 must allow a temporarily unassigned RESERVED donation and enforce its
-current volunteer on pickup, including after cancellation or expiry.
+The pickup may be an address or landmark without coordinates. Only the current
+transporter can confirm collection.
 
-### DEV-07 integration risk — stale transport attempts
+### DEV-07 reservation changes
 
-DEV-07's current DonationLifecycle.releaseReservation clears the organization,
-volunteer and assignment fields but does not know about Donation.transportAttemptId.
-If an interrupted pre-pickup reservation is cancelled and the donation is reserved
-again, an old offer can appear current when the new reservation also has no
-volunteer. A delayed acceptance could then assign a driver from the previous
-reservation to the new one.
-
-When integrating DEV-07, invalidate the old attempt under the donation write lock
-on cancellation, expiry, release and creation of a new reservation. Preserve the
-incident and handover rows for audit. Use a fresh reservation identity or generation
-to distinguish delayed requests across repeated reservations, even when the same
-volunteer returns. Do not clear the current attempt on an ordinary handover within
-the same reservation, where it protects against replayed interruption reports.
-
-Add a cross-branch regression that interrupts before pickup, publishes an offer,
-cancels and re-reserves the donation. Verify that the old offer is absent, old
-assignment and acceptance requests fail, and only the new reservation can proceed.
-This scenario depends on DEV-07 and is not covered by the standalone DEV-09 suite.
+DonationLifecycle assigns a fresh transportAttemptId under the donation write
+lock at reservation. The token becomes the handover ID after interruption and
+survives an ordinary transfer. Cancellation, release and collection expiry clear
+the token and assignment fields while preserving the audit records. The H2
+rebooking regression reuses the same driver and rejects stale interruption,
+assignment and acceptance requests.
 
 After pickup, only the receiving organization may withdraw an assigned, incomplete
 attempt. WITHDRAW_REPLACEMENT records the actor and time and creates a fresh UUID
@@ -151,17 +161,18 @@ timer is introduced.
 
 ## Notification handoff (DEV-08)
 
-The current MessagePublisher is a stub. Connect the shared server publisher after merging
-DEV-08. Publish only after a successful service return, outside DatabaseAdapter.execute.
-Failed operations and rolled-back changes produce no events. A delivery failure after commit
-must not make a successful mutation appear to have failed.
+FoodRescueServer subscribes each connection from its successful LOGIN result.
+Logout and disconnect remove subscriptions. IncidentController invokes
+DonationEventNotifier after the transaction returns. Notification failures do
+not change the committed response. The DEV-08 publisher is in memory and
+does not replay missed events to offline clients.
 
 | Service return | Event and recipients |
 | --- | --- |
-| TransportationIncidentService.reportTransportationIncident | Before pickup notify the organization to reassign without suspension. After pickup use OR-87 and OR-88, DELIVERY_ON_HOLD to the receiving organization manager and accepted administrators. Include donation and incident IDs. |
-| TransportationIncidentService.reportDelay | VOL-10, inform the receiving organization without changing the delivery status. |
+| TransportationIncidentService.reportTransportationIncident | Before pickup send REPLACEMENT_NEEDED to the organization to reassign without suspension. After pickup use OR-87 and OR-88, DELIVERY_ON_HOLD to the receiving organization manager and accepted administrators. Include donation and incident IDs. |
+| TransportationIncidentService.reportDelay | VOL-10, TRANSPORTATION_DELAY informs the receiving organization without changing the delivery status. |
 | FoodSafetyService.reportFoodSafetyIncident | OR-28, FOOD_SAFETY_REPORT to accepted administrators. Retrieve sensitive details through the protected review route. |
-| TransportationIncidentService.offerReplacement | OR-62, VOLUNTEER_TASK_OFFERED addressed individually to the returned eligible IDs. Include handover ID. The remote DonationEventNotifier.taskOffered broadcasts, so it needs targeted delivery here. |
+| TransportationIncidentService.offerReplacement | OR-62, VOLUNTEER_TASK_OFFERED addressed individually to the returned eligible IDs. Include handover ID. |
 | TransportationIncidentService.assignReplacement or acceptReplacement | OR-63, VOLUNTEER_ASSIGNED to the selected replacement with the handover ID. Only GET_HANDOVER_INFO supplies outgoing contact details after pickup. |
 
 ## Lifecycle and donation data
@@ -170,12 +181,20 @@ LC-DR-01 excludes ON_HOLD from new blocks. LC-11 restoration retains support for
 previously stored suspended blocks. Restoration follows DEV-07's 8-minute restaurant,
 9-minute organization and 15-minute confirmation windows using original timestamps.
 The maximum delivery time still takes precedence. Expired post-pickup food is handled
-as INCOMPLETE. DEV-07 owns the scheduler, reminder tracking and release of inactive
-tasks without user interaction. Its initial assignment check must include pending
-DEV-09 replacements under the same volunteer lock.
+as INCOMPLETE. The server refreshes deadlines every 30 seconds. Both initial
+assignment and handover selection lock the volunteer and use VolunteerAvailability
+to check active deliveries and pending replacement reservations.
 
-DEV-06 must supply handlingDeclaration, packaging, foodCondition, freshness and
-StorageRequirement for administrative review and eligibility. The current model
-contains no declaration fields, freezer capability, declared availability or service
-area. Use the explicit refrigeration requirement until authoritative data is merged.
-Do not infer frozen transport capability from refrigeration.
+Administrative review includes DEV-06 handling, packaging, condition, freshness
+and storage. Stored requirements override the legacy refrigeration checkbox.
+Only older donations without a requirement use the supplied flag. Frozen
+donations cannot be assigned to volunteers until vehicle freezer capability
+is available.
+
+## Integration sources
+
+Development at ebd52d8 includes DEV-04 and DEV-06. The DEV-07 lifecycle and
+authenticated route adaptations use a48008e. DEV-08 publisher, channels and
+message types use 36e7358. These are selective integrations. Reconcile the
+shared classes when merging the full branches, especially the service package
+of DonationLifecycle and automatic subscription at login.

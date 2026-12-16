@@ -1,6 +1,117 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import javafx.scene.layout.VBox?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
 
+<VBox xmlns="http://javafx.com/javafx/21"
+      xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.foodrescue.client.views.AdminView"
+      prefWidth="900"
+      prefHeight="550"
+      spacing="15"
+      style="-fx-font-family: 'Segoe UI';
+             -fx-font-size: 14;
+             -fx-background-color: #f6f8f6;">
 
-<VBox prefHeight="257.0" prefWidth="279.0" xmlns="http://javafx.com/javafx/26" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.foodrescue.client.views.AdminView" />
+    <padding>
+        <Insets top="24" right="28" bottom="24" left="28"/>
+    </padding>
+
+    <HBox alignment="CENTER_LEFT" spacing="10">
+
+        <Label text="FoodRescue"
+               style="-fx-font-size: 26;
+                  -fx-font-weight: bold;
+                  -fx-text-fill: #23764b;"/>
+
+        <Region HBox.hgrow="ALWAYS"/>
+
+        <Button text="Incident management" onAction="#handleIncidents"/>
+        <Button fx:id="logoutButton"
+                text="Logout"
+                onAction="#handleLogout"
+                style="-fx-padding: 8 20;"/>
+
+    </HBox>
+
+    <Label text="Administrator Dashboard"
+           style="-fx-font-size: 20;
+                  -fx-font-weight: bold;"/>
+
+    <Separator/>
+
+    <HBox alignment="CENTER_LEFT" spacing="10">
+
+        <Label text="Pending Registration Requests"
+               style="-fx-font-size: 16;
+                      -fx-font-weight: bold;"/>
+
+        <Region HBox.hgrow="ALWAYS"/>
+
+        <Button fx:id="refreshButton"
+                text="Refresh"
+                onAction="#handleRefresh"/>
+
+    </HBox>
+
+    <TableView fx:id="registrationTable"
+               VBox.vgrow="ALWAYS">
+
+        <columns>
+            <TableColumn fx:id="nameColumn"
+                         text="Name"
+                         prefWidth="190"/>
+
+            <TableColumn fx:id="emailColumn"
+                         text="Email"
+                         prefWidth="220"/>
+
+            <TableColumn fx:id="roleColumn"
+                         text="Account Type"
+                         prefWidth="130"/>
+
+            <TableColumn fx:id="phoneColumn"
+                         text="Phone Number"
+                         prefWidth="130"/>
+
+            <TableColumn fx:id="submittedAtColumn"
+                         text="Submitted At"
+                         prefWidth="160"/>
+        </columns>
+
+        <placeholder>
+            <Label text="No pending registration requests."/>
+        </placeholder>
+
+    </TableView>
+
+    <HBox alignment="CENTER_RIGHT" spacing="10">
+
+        <Button fx:id="detailsButton"
+                text="View Details"
+                disable="true"
+                onAction="#handleRequestInformation"/>
+
+        <Button fx:id="rejectButton"
+                text="Reject"
+                disable="true"
+                onAction="#handleRejectRegistration"
+                style="-fx-background-color: #b83a3a;
+                       -fx-text-fill: white;
+                       -fx-padding: 8 20;"/>
+
+        <Button fx:id="approveButton"
+                text="Approve"
+                disable="true"
+                onAction="#handleApproveRegistration"
+                style="-fx-background-color: #23764b;
+                       -fx-text-fill: white;
+                       -fx-padding: 8 20;"/>
+
+    </HBox>
+
+    <Label fx:id="statusLabel"
+           wrapText="true"/>
+
+</VBox>

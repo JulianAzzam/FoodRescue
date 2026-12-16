@@ -4,6 +4,7 @@ import com.foodrescue.common.enums.DonationStatus;
 import com.foodrescue.common.enums.IncidentType;
 
 import java.io.Serializable;
+import com.foodrescue.common.enums.StorageRequirement;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -25,14 +26,17 @@ public final class IncidentMessages {
     public enum CaseList { ACTIVE, BLOCKED }
     public record FoodLine(String name, int quantity) implements Serializable { }
     public record DonationChoice(UUID id, DonationStatus status, List<FoodLine> food,
-                                 LocalDateTime pickup, UUID attemptId) implements Serializable { }
+                                 LocalDateTime pickup, UUID attemptId, StorageRequirement storage) implements Serializable { }
     public record PendingPickup(UUID handoverId, UUID donationId, String landmark,
                                 boolean confirmed) implements Serializable { }
+    public record Declarations(String handling, String packaging, String condition, String freshness)
+            implements Serializable { }
     public record DonationReview(DonationChoice donation, UUID restaurantId, UUID organizationId,
                                  UUID volunteerId, LocalDateTime latestPickupAt, LocalDateTime expiresAt,
                                  Duration maxDeliveryDuration, LocalDateTime awaitingConfirmationSince,
                                  LocalDateTime transporterConfirmedAt, LocalDateTime organizationConfirmedAt,
-                                 List<Report> reports, List<TransportDetails> transportation, List<Decision> history, Decision currentBlock)
+                                 List<Report> reports, List<TransportDetails> transportation, List<Decision> history, Decision currentBlock,
+                                 Declarations declarations)
             implements Serializable { }
     public record Explanation(UUID targetId, String reason) implements Serializable { }
 

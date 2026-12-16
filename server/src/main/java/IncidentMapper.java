@@ -46,7 +46,7 @@ final class IncidentMapper {
                 review.reports().stream().map(IncidentMapper::report).toList(),
                 review.transportation().stream().map(IncidentMapper::transport).toList(),
                 review.history().stream().map(IncidentMapper::decision).toList(),
-                review.currentBlock() == null ? null : decision(review.currentBlock()));
+                review.currentBlock() == null ? null : decision(review.currentBlock()), review.declarations());
     }
 
     static Offer offer(com.foodrescue.server.service.TransportationIncidentService.AvailableOffer o) {

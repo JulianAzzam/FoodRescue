@@ -12,15 +12,15 @@ import java.util.UUID;
 public class Incident {
 
     @Id
-    @Column(columnDefinition = "binary(16)")
+    @Column(columnDefinition = "char(36)")
     private UUID id;
 
     @Column(name = "donation_id", nullable = false,
-            columnDefinition = "binary(16)")
+            columnDefinition = "char(36)")
     private UUID donationId;
 
     @Column(name = "reporter_id", nullable = false,
-            columnDefinition = "binary(16)")
+            columnDefinition = "char(36)")
     private UUID reporterId;
 
     @Enumerated(EnumType.STRING)

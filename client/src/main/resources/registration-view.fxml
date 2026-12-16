@@ -1,3 +1,94 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<?import javafx.scene.layout.VBox?>
-<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.foodrescue.client.views.RegistrationView" />
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<ScrollPane xmlns="http://javafx.com/javafx/21"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="com.foodrescue.client.views.RegistrationView"
+            fitToWidth="true"
+            prefWidth="450"
+            prefHeight="700">
+
+    <content>
+        <VBox spacing="10"
+              alignment="CENTER"
+              style="-fx-font-family: 'Segoe UI';
+                     -fx-font-size: 14;
+                     -fx-background-color: #f6f8f6;">
+
+            <padding>
+                <Insets top="24" right="28" bottom="24" left="28"/>
+            </padding>
+
+            <Label text="FoodRescue"
+                   style="-fx-font-size: 26;
+                          -fx-font-weight: bold;
+                          -fx-text-fill: #23764b;"/>
+
+            <Label text="Create an account"/>
+
+            <Label text="Account information"
+                   style="-fx-font-weight: bold;"/>
+
+            <TextField fx:id="nameField"
+                       promptText="Full name / Business name"/>
+
+            <TextField fx:id="emailField"
+                       promptText="Email address"/>
+
+            <PasswordField fx:id="passwordField"
+                           promptText="Password"/>
+
+            <TextField fx:id="phoneField"
+                       promptText="Phone number"/>
+
+            <ComboBox fx:id="roleComboBox"
+                      promptText="Select account type"
+                      maxWidth="Infinity"/>
+
+            <TextField fx:id="organizationCodeField"
+                       promptText="Organization code (optional)"
+                       visible="false"
+                       managed="false"/>
+
+            <Separator/>
+
+            <Label text="Address"
+                   style="-fx-font-weight: bold;"/>
+
+            <TextField fx:id="streetField"
+                       promptText="Street"/>
+
+            <TextField fx:id="cityField"
+                       promptText="City"/>
+
+            <TextField fx:id="regionField"
+                       promptText="State / Region"/>
+
+            <TextField fx:id="postalCodeField"
+                       promptText="Postal code"/>
+
+            <TextField fx:id="countryField"
+                       promptText="Country"/>
+
+            <Button fx:id="registerButton"
+                    text="Register"
+                    onAction="#handleRegister"
+                    maxWidth="Infinity"
+                    style="-fx-background-color: #23764b;
+                           -fx-text-fill: white;
+                           -fx-padding: 10;"/>
+
+            <Label fx:id="statusLabel"
+                   wrapText="true"/>
+
+            <Button fx:id="backButton"
+                    text="Back to Login"
+                    onAction="#handleBackToLogin"
+                    maxWidth="Infinity"/>
+
+        </VBox>
+    </content>
+</ScrollPane>

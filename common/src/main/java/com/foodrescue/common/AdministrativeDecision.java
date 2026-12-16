@@ -16,12 +16,12 @@ public class AdministrativeDecision {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, columnDefinition = "binary(16)")
+    @Column(nullable = false, columnDefinition = "char(36)")
     private UUID donationId;
     // An administrator can initiate a safety block without a submitted report.
-    @Column(columnDefinition = "binary(16)")
+    @Column(columnDefinition = "char(36)")
     private UUID incidentId;
-    @Column(nullable = false, columnDefinition = "binary(16)")
+    @Column(nullable = false, columnDefinition = "char(36)")
     private UUID administratorId;
 
     @Enumerated(EnumType.STRING)

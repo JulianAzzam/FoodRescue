@@ -1,3 +1,73 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<?import javafx.scene.layout.VBox?>
-<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.foodrescue.client.views.RestaurantDonationView" />
+<?import java.lang.String?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.foodrescue.client.views.RestaurantDonationView"
+      style="-fx-font-family: 'Segoe UI'; -fx-font-size: 14px; -fx-background-color: #f1f5f2; -fx-accent: #18755c; -fx-focus-color: #218265;">
+    <fx:define>
+        <String fx:id="cardStyle" fx:value="-fx-background-color: white; -fx-background-radius: 10; -fx-border-color: #dbe5df; -fx-border-radius: 10; -fx-padding: 16;"/>
+        <String fx:id="sectionStyle" fx:value="-fx-font-size: 17px; -fx-font-weight: bold;"/>
+        <String fx:id="hintStyle" fx:value="-fx-font-size: 12px; -fx-text-fill: #51695f;"/>
+    </fx:define>
+    <VBox spacing="5" style="-fx-background-color: #123e35; -fx-padding: 18 26;">
+        <Label text="FOODRESCUE    /    RESTAURANT" style="-fx-font-size: 11px; -fx-text-fill: #a6e3bf; -fx-font-weight: bold;"/>
+        <Label text="Publish a donation" style="-fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: white;"/>
+    </VBox>
+    <ScrollPane fitToWidth="true" VBox.vgrow="ALWAYS" style="-fx-background: #f1f5f2; -fx-background-color: #f1f5f2;">
+        <VBox fx:id="form" spacing="14" style="-fx-padding: 18 22;">
+            <VBox spacing="10" style="$cardStyle">
+                <HBox alignment="CENTER_LEFT" spacing="12">
+                    <Label text="Menu items" style="$sectionStyle"/>
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Label fx:id="total" style="-fx-text-fill: #116649; -fx-font-weight: bold;"/>
+                    <Button fx:id="reload" text="Reload menu" onAction="#loadMenu"/>
+                </HBox>
+                <Label style="$hintStyle" text="Select each dish you want to donate. Enter the number of portions and the weight of one portion."/>
+                <HBox spacing="12">
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Label text="Quantity" prefWidth="114" style="$hintStyle"/>
+                    <Label text="Kg per unit" prefWidth="114" style="$hintStyle"/>
+                </HBox>
+                <VBox fx:id="menuRows" spacing="10"/>
+            </VBox>
+            <VBox spacing="10" style="$cardStyle">
+                <Label text="Pickup and delivery" style="$sectionStyle"/>
+                <Label style="$hintStyle" wrapText="true" text="Use local time in YYYY-MM-DD HH:mm format. Pickup defaults to your saved restaurant address."/>
+                <TilePane prefColumns="3" hgap="14" vgap="10" prefTileWidth="246">
+                    <VBox spacing="4"><Label text="Prepared at (optional)"/><TextField fx:id="prepared" promptText="YYYY-MM-DD HH:mm"/></VBox>
+                    <VBox spacing="4"><Label text="Earliest pickup (optional)"/><TextField fx:id="earliest" promptText="YYYY-MM-DD HH:mm"/></VBox>
+                    <VBox spacing="4"><Label text="Latest pickup"/><TextField fx:id="latest" promptText="YYYY-MM-DD HH:mm"/></VBox>
+                    <VBox spacing="4"><Label text="Consume by"/><TextField fx:id="expiry" promptText="YYYY-MM-DD HH:mm"/></VBox>
+                    <VBox spacing="4"><Label text="Max. delivery time (minutes)"/><TextField fx:id="minutes" promptText="e.g. 30"/></VBox>
+                    <VBox spacing="4"><Label text="Delivery arrangement"/><ComboBox fx:id="assignment" maxWidth="Infinity"/></VBox>
+                </TilePane>
+                <CheckBox fx:id="custom" text="Enter pickup point"/>
+                <TextField fx:id="place" promptText="Pickup address or landmark"
+                           visible="${custom.selected}" managed="${custom.selected}"/>
+            </VBox>
+            <VBox spacing="10" style="$cardStyle">
+                <Label text="Food and storage" style="$sectionStyle"/>
+                <TilePane prefColumns="3" hgap="14" vgap="10" prefTileWidth="246">
+                    <VBox spacing="4"><Label text="Food condition"/><TextField fx:id="condition" promptText="e.g. Sealed portions"/></VBox>
+                    <VBox spacing="4"><Label text="Freshness"/><TextField fx:id="freshness" promptText="e.g. Prepared today"/></VBox>
+                    <VBox spacing="4"><Label text="Storage required"/><ComboBox fx:id="storage" promptText="Select storage" maxWidth="Infinity"/></VBox>
+                </TilePane>
+                <Label text="Packaging"/>
+                <TextField fx:id="packaging" promptText="Describe the containers and packaging"/>
+                <Label text="Handling declaration"/>
+                <TextField fx:id="handling" promptText="How was the food handled and stored before publication?"/>
+                <FlowPane hgap="22" vgap="6">
+                    <CheckBox fx:id="bring" text="Volunteer must bring containers"/>
+                    <CheckBox fx:id="returns" text="Containers must be returned"/>
+                </FlowPane>
+            </VBox>
+        </VBox>
+    </ScrollPane>
+    <HBox spacing="16" alignment="CENTER_LEFT"
+          style="-fx-padding: 12 22; -fx-background-color: white; -fx-border-color: #dae5dd transparent transparent transparent;">
+        <Label fx:id="status" wrapText="true" maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+        <Button fx:id="publish" text="Publish donation" onAction="#handleCreateDonation" disable="true"
+                style="-fx-base: #116649; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 9 18;"/>
+    </HBox>
+</VBox>

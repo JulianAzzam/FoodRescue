@@ -1,6 +1,9 @@
 package com.foodrescue.client;
 
 import com.foodrescue.common.communication.Request;
+import com.foodrescue.common.communication.NotificationMessage;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import com.foodrescue.common.communication.Response;
 import ocsf.client.AbstractClient;
 
@@ -14,6 +17,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 
 public class FoodRescueClient extends AbstractClient implements AutoCloseable {
+    private final CopyOnWriteArrayList<Consumer<NotificationMessage>> notificationListeners = new CopyOnWriteArrayList<>();
     private final Object sendLock = new Object();
     private final ConcurrentMap<UUID, CompletableFuture<Response>> pending = new ConcurrentHashMap<>();
     private boolean started;
@@ -78,8 +82,28 @@ public class FoodRescueClient extends AbstractClient implements AutoCloseable {
         return response;
     }
 
+    /** A screen registers here to be told when a notification arrives (e.g. to show a popup). */
+    public void addNotificationListener(Consumer<NotificationMessage> listener) {
+        notificationListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    public void removeNotificationListener(Consumer<NotificationMessage> listener) {
+        notificationListeners.remove(listener);
+    }
+
     @Override
     protected void handleMessageFromServer(Object message) {
+        // A notification is pushed by the server without a request, so it has no pending future.
+        if (message instanceof NotificationMessage notification) {
+            for (Consumer<NotificationMessage> listener : notificationListeners) {
+                try {
+                    listener.accept(notification);
+                } catch (RuntimeException ignored) {
+                    // A failing screen must not break the connection.
+                }
+            }
+            return;
+        }
         if (!(message instanceof Response response) || response.getRequestId() == null) {
             throw new IllegalArgumentException("Unexpected server message.");
         }

@@ -13,8 +13,8 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
 import java.time.Clock;
+import com.foodrescue.common.communication.IncidentMessages.Declarations;
 import java.time.LocalDateTime;
-import com.foodrescue.common.enums.AssignmentMode;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -47,7 +47,7 @@ public class FoodSafetyService {
 
     static DonationChoice choice(Donation d) {
         return new DonationChoice(d.getId(), d.getStatus(), d.getItems().stream()
-                .map(i -> new FoodLine(i.getName(), i.getQuantity())).toList(), d.getOriginalPickupAt(), d.getTransportAttemptId());
+                .map(i -> new FoodLine(i.getName(), i.getQuantity())).toList(), d.getOriginalPickupAt(), d.getTransportAttemptId(), d.getStorageRequirement());
     }
 
     // SUC-21 permits reports from past carriers. Selection alone does not establish custody.
@@ -87,7 +87,7 @@ public class FoodSafetyService {
     public record CaseDetails(DonationChoice choice, UUID restaurantId, IncidentDetails details,
                               List<Incident> reports, List<TransportationIncidentService.TransportRecord> transportation,
                               List<AdministrativeDecision> history,
-                              AdministrativeDecision currentBlock) { }
+                              AdministrativeDecision currentBlock, Declarations declarations) { }
 
     public CaseDetails inspectDonation(UUID donationId, UUID adminId) {
         return database.execute(em -> {
@@ -103,7 +103,8 @@ public class FoodSafetyService {
                     ? history.reversed().stream().filter(a -> a.getAction() == Action.BLOCK).findFirst().orElse(null)
                     : null;
             return new CaseDetails(choice(d), d.getRestaurantId(), details(d, null), reports,
-                    TransportationIncidentService.history(em, d, adminId), history, current);
+                    TransportationIncidentService.history(em, d, adminId), history, current,
+                    new Declarations(d.getHandlingDeclaration(), d.getPackaging(), d.getFoodCondition(), d.getFreshness()));
         });
     }
 
@@ -244,42 +245,21 @@ public class FoodSafetyService {
     }
 
     private DonationStatus restoredStatus(Donation d, DonationStatus previous, LocalDateTime now) {
-        boolean expired = d.getExpiresAt() != null && !now.isBefore(d.getExpiresAt());
         boolean transporting = previous == IN_TRANSIT || previous == ON_HOLD || previous == AWAITING_CONFIRMATION;
-        if (d.getOriginalPickupAt() == null) {
-            if (transporting) {
-                throw new IllegalStateException("Missing original pickup time.");
-            }
-            if (expired || (d.getLatestPickupAt() != null && now.isAfter(d.getLatestPickupAt()))) {
-                return EXPIRED;
-            }
-            // Mirror DEV-07 advanceDeadlines only at restoration, within the block transaction.
-            if (previous == PENDING_ASSIGNMENT && d.getAssignmentRequestedAt() != null) {
-                boolean restaurant = d.getAssignmentMode() == AssignmentMode.RESTAURANT_DELIVER;
-                if (!now.isBefore(d.getAssignmentRequestedAt().plusMinutes(restaurant ? 8 : 9))) {
-                    d.setOrganizationId(null);
-                    d.setVolunteerId(null);
-                    d.setAssignmentRequestedAt(null);
-                    d.setDropoffLocation(null);
-                    if (!restaurant) d.setAssignmentMode(null);
-                    return AVAILABLE;
-                }
-            }
-            return previous;
-        }
-        if (!transporting || d.getMaxDeliveryDuration() == null || !d.getMaxDeliveryDuration().isPositive()) {
+        if (transporting != (d.getOriginalPickupAt() != null) || (transporting
+                && (d.getMaxDeliveryDuration() == null || !d.getMaxDeliveryDuration().isPositive()))) {
             throw new IllegalStateException("Inconsistent transportation history.");
         }
-        LocalDateTime deadline = d.getOriginalPickupAt().plus(d.getMaxDeliveryDuration());
-        if (d.getTransporterConfirmedAt() != null && d.getOrganizationConfirmedAt() != null) {
+        if (transporting && d.getTransporterConfirmedAt() != null && d.getOrganizationConfirmedAt() != null) {
+            LocalDateTime deadline = d.getOriginalPickupAt().plus(d.getMaxDeliveryDuration());
             return d.getTransporterConfirmedAt().isAfter(deadline)
                     || d.getOrganizationConfirmedAt().isAfter(deadline) ? INCOMPLETE : DELIVERED;
         }
-        // LC-08-S1: arrival and the reminder window never extend the pickup clock.
-        boolean confirmationWindowElapsed = previous == AWAITING_CONFIRMATION
-                && d.getAwaitingConfirmationSince() != null
-                && !now.isBefore(d.getAwaitingConfirmationSince().plusMinutes(15));
-        return expired || confirmationWindowElapsed || now.isAfter(deadline) ? INCOMPLETE : previous;
+        d.setStatus(previous);
+        new DonationLifecycle().advanceDeadlines(d, now);
+        DonationStatus restored = d.getStatus();
+        d.setStatus(BLOCKED); // recordDecision must audit the actual previous state.
+        return restored;
     }
 
     private AdministrativeDecision recordDecision(EntityManager em, Donation d, UUID incidentId,

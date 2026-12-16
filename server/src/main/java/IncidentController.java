@@ -13,15 +13,31 @@ import com.foodrescue.server.service.TransportationIncidentService.HandoverInfo;
 import java.util.List;
 import java.util.UUID;
 
+import static com.foodrescue.common.enums.NotificationType.*;
+
 public class IncidentController {
-    public IncidentController() { }
+    private final MessagePublisher publisher = new MessagePublisher();
+    private final DonationEventNotifier events = new DonationEventNotifier(publisher);
+
+    MessagePublisher publisher() { return publisher; }
+
+    private static void afterCommit(Runnable notification) {
+        try {
+            notification.run();
+        } catch (RuntimeException failure) {
+            System.getLogger(IncidentController.class.getName()).log(System.Logger.Level.WARNING,
+                    "Incident committed but notification delivery failed.", failure);
+        }
+    }
 
     private FoodSafetyService safety() {
         return new FoodSafetyService(DatabaseAdapter.getInstance());
     }
 
     public Incident reportFoodSafetyIncident(UUID donationId, UUID reporterId, String type, String description) {
-        return safety().reportFoodSafetyIncident(donationId, reporterId, type, description);
+        var result = safety().reportFoodSafetyIncident(donationId, reporterId, type, description);
+        afterCommit(() -> events.safety(result));
+        return result;
     }
 
     // Legacy signatures cannot supply the mandatory problem type or authenticated actor.
@@ -66,7 +82,9 @@ public class IncidentController {
     }
 
     public Incident reportDelay(UUID donationId, UUID volunteerId, String description) {
-        return transportation().reportDelay(donationId, volunteerId, description);
+        var result = transportation().reportTransport(donationId, volunteerId, description, true, null, null);
+        afterCommit(() -> events.transport(result, true));
+        return result.incident();
     }
 
     public List<DonationChoice> myDonations(UUID actorId) {
@@ -83,7 +101,9 @@ public class IncidentController {
 
     public Incident reportTransportationIncident(UUID donationId, UUID reporterId, String description,
                                                   Location pickup, UUID expectedAttemptId) {
-        return transportation().reportTransportationIncident(donationId, reporterId, description, pickup, expectedAttemptId);
+        var result = transportation().reportTransport(donationId, reporterId, description, false, pickup, expectedAttemptId);
+        afterCommit(() -> events.transport(result, false));
+        return result.incident();
     }
 
     public TransportHandover withdrawReplacement(UUID attemptId, UUID organizationId) {
@@ -92,15 +112,21 @@ public class IncidentController {
 
     public TransportHandover assignReplacement(UUID handoverId, UUID organizationId,
                                                 UUID volunteerId, boolean needsColdChain) {
-        return transportation().assignReplacement(handoverId, organizationId, volunteerId, needsColdChain);
+        var result = transportation().assignReplacement(handoverId, organizationId, volunteerId, needsColdChain);
+        afterCommit(() -> events.replacement(handoverId, List.of(volunteerId), VOLUNTEER_ASSIGNED));
+        return result;
     }
 
     public List<UUID> offerReplacement(UUID handoverId, UUID organizationId, boolean needsColdChain) {
-        return transportation().offerReplacement(handoverId, organizationId, needsColdChain);
+        var result = transportation().offerReplacement(handoverId, organizationId, needsColdChain);
+        afterCommit(() -> events.replacement(handoverId, result, VOLUNTEER_TASK_OFFERED));
+        return result;
     }
 
     public TransportHandover acceptReplacement(UUID handoverId, UUID volunteerId) {
-        return transportation().acceptReplacement(handoverId, volunteerId);
+        var result = transportation().acceptReplacement(handoverId, volunteerId);
+        afterCommit(() -> events.replacement(handoverId, List.of(volunteerId), VOLUNTEER_ASSIGNED));
+        return result;
     }
 
     public HandoverInfo getHandoverInfo(UUID handoverId, UUID volunteerId) {

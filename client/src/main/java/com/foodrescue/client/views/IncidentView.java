@@ -3,6 +3,8 @@ package com.foodrescue.client.views;
 import com.foodrescue.client.FoodRescueClient;
 import com.foodrescue.common.communication.IncidentMessages.*;
 import com.foodrescue.common.communication.Request;
+import com.foodrescue.common.communication.AuthenticatedPayload;
+import com.foodrescue.common.communication.LoginResponse;
 import com.foodrescue.common.communication.RequestType;
 import com.foodrescue.common.enums.DonationStatus;
 import javafx.application.Platform;
@@ -54,10 +56,6 @@ public class IncidentView {
     @FXML public void initialize() {
         workspace.setDisable(true);
         donationBar.managedProperty().bind(donationBar.visibleProperty());
-        tabs.getSelectionModel().selectedIndexProperty().addListener((obs, old, index) -> {
-            donationBar.setVisible(index.intValue() != 1 && index.intValue() != 4);
-            message("Use your signed-in account to access these actions.");
-        });
         display(donation, IncidentView::choice);
         display(cases, IncidentView::choice);
         display(pickups, p -> (p.landmark() == null || p.landmark().isBlank() ? "Pickup" : p.landmark())
@@ -117,10 +115,25 @@ public class IncidentView {
         clearReview();
     }
 
-    public void setClient(FoodRescueClient client) {
+    private UUID sessionId;
+
+    public void setClient(FoodRescueClient client, LoginResponse session) {
+        sessionId = session.getSessionId();
+        var all = java.util.List.copyOf(tabs.getTabs());
+        var offersTab = all.get(1);
+        var adminTab = all.get(4);
+        switch (session.getRole()) {
+            case VOLUNTEER -> tabs.getTabs().setAll(all.get(0), offersTab, all.get(3));
+            case ORGANIZATION -> tabs.getTabs().setAll(all.get(2), all.get(3));
+            case ADMIN -> tabs.getTabs().setAll(adminTab);
+            default -> throw new IllegalArgumentException("Unsupported role");
+        }
+        tabs.getSelectionModel().selectFirst();
+        var selected = tabs.getSelectionModel().selectedItemProperty();
+        donationBar.visibleProperty().bind(selected.isNotEqualTo(offersTab).and(selected.isNotEqualTo(adminTab)));
         this.client = client;
         workspace.setDisable(false);
-        message("Connected. Protected actions require an authenticated session.");
+        message("Signed in as " + session.getName() + ".");
     }
 
     public void dispose() {
@@ -192,7 +205,7 @@ public class IncidentView {
         busy = true;
         workspace.setDisable(true);
         message("Contacting the server…");
-        Request request = new Request(type, data);
+        Request request = new Request(type, new AuthenticatedPayload(sessionId, data));
         CompletableFuture.supplyAsync(() -> connection.send(request)).thenCompose(Function.identity())
                 .whenCompleteAsync((response, failure) -> {
                     if (client != connection) return;
@@ -283,7 +296,7 @@ public class IncidentView {
         if (selected == null || selected.status() == state) return;
         int index = donation.getItems().indexOf(selected);
         if (index >= 0) {
-            DonationChoice updated = new DonationChoice(selected.id(), state, selected.food(), selected.pickup(), selected.attemptId());
+            DonationChoice updated = new DonationChoice(selected.id(), state, selected.food(), selected.pickup(), selected.attemptId(), selected.storage());
             donation.getItems().set(index, updated);
             donation.setValue(updated);
         }
@@ -397,7 +410,10 @@ public class IncidentView {
         boolean offered = h != null && h.offeredAt() != null;
         publish.setDisable(unavailable || offered);
         findCandidates.setDisable(unavailable);
-        equipment.setDisable(unavailable || h.needsColdChain() != null);
+        var storage = donation.getValue() == null ? null : donation.getValue().storage();
+        equipment.setDisable(unavailable || storage != null || h.needsColdChain() != null);
+        if (storage != null) equipment.getSelectionModel().select(
+                storage == com.foodrescue.common.enums.StorageRequirement.AMBIENT ? 1 : 0);
         if (h != null && h.needsColdChain() != null) equipment.getSelectionModel().select(Boolean.TRUE.equals(h.needsColdChain()) ? 0 : 1);
         assign.setText(offered && !unavailable ? "Replace open offer with direct assignment" : "Assign selected volunteer");
         progress.setText(d == null ? "" : d.status() + "\n" + d.report().description()
@@ -499,19 +515,24 @@ public class IncidentView {
             inspected = d;
             inspectedReport = d.reports().stream().filter(r -> r.id().equals(selected)).findFirst().orElse(null);
             DonationChoice item = d.donation();
-            StringBuilder summary = new StringBuilder(choice(item));
+            var declared = d.declarations();
+            StringBuilder summary = new StringBuilder(choice(item))
+                    .append("\nStorage: ").append(displayValue(item.storage()))
+                    .append("\nHandling: ").append(displayValue(declared.handling()))
+                    .append("\nPackaging: ").append(displayValue(declared.packaging()))
+                    .append("\nCondition: ").append(displayValue(declared.condition()))
+                    .append("\nFreshness: ").append(displayValue(declared.freshness()));
             if (d.currentBlock() != null) {
                 summary.append("\nBlock reason: ").append(d.currentBlock().reason());
             }
-            summary.append("\nDonation: ").append(item.id()).append("\nRestaurant: ").append(d.restaurantId())
-                    .append("\nOrganization: ").append(d.organizationId()).append("\nVolunteer: ").append(d.volunteerId())
+            summary.append("\nDonation: ").append(item.id()).append("\nRestaurant: ").append(displayValue(d.restaurantId()))
+                    .append("\nOrganization: ").append(displayValue(d.organizationId())).append("\nVolunteer: ").append(displayValue(d.volunteerId()))
                     .append("\nPickup: ").append(time(item.pickup())).append("\nLatest pickup: ").append(time(d.latestPickupAt()))
                     .append("\nExpires: ").append(time(d.expiresAt())).append("\nDelivery deadline: ")
                     .append(time(item.pickup() == null || d.maxDeliveryDuration() == null ? null
                             : effectiveDeadline(item.pickup().plus(d.maxDeliveryDuration()), d.expiresAt())))
                     .append("\nTransporter confirmation: ").append(time(d.transporterConfirmedAt()))
-                    .append("\nOrganization confirmation: ").append(time(d.organizationConfirmedAt()))
-                    .append("\nRestaurant declarations unavailable.");
+                    .append("\nOrganization confirmation: ").append(time(d.organizationConfirmedAt()));
             for (Report r : d.reports()) {
                 String entry = "\n\n" + time(r.reportedAt()) + " • " + r.problemType() + "\n" + r.description()
                         + "\nReporter: " + r.reporterId() + "\nReport: " + r.id();
@@ -625,6 +646,10 @@ public class IncidentView {
         return expiry != null && expiry.isBefore(deadline) ? expiry : deadline;
     }
 
+    private static String displayValue(Object value) {
+        return value == null || value.toString().isBlank() ? "Not provided" : value.toString();
+    }
+
     private static String time(LocalDateTime value) {
         return value == null ? "—" : TIME.format(value);
     }
@@ -636,7 +661,8 @@ public class IncidentView {
     private static String place(Point point) {
         if (point == null) return "Not provided";
         return java.util.stream.Stream.of(point.label(), point.street(), point.city(), point.region(),
-                point.postcode(), point.country(), point.latitude() + ", " + point.longitude())
+                point.postcode(), point.country(), Double.isFinite(point.latitude()) && Double.isFinite(point.longitude())
+                        ? point.latitude() + ", " + point.longitude() : null)
                 .filter(value -> value != null && !value.isBlank()).collect(java.util.stream.Collectors.joining(", "));
     }
 

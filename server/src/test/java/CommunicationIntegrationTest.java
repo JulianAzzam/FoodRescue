@@ -68,12 +68,12 @@ class CommunicationIntegrationTest {
     }
 
     @Test
-    void reportsUnimplementedAndInvalidRequestsWithoutBreakingTheConnection() throws Exception {
+    void reportsUnauthenticatedAndInvalidRequestsWithoutBreakingTheConnection() throws Exception {
         start(new RequestDispatcher());
         FoodRescueClient client = connect();
-        Response unsupported = result(client.send(new Request(RequestType.GET_MENU, UUID.randomUUID())));
-        assertFalse(unsupported.isSuccess());
-        assertEquals("Operation is not implemented.", unsupported.getError());
+        Response unauthenticated = result(client.send(new Request(RequestType.GET_INCIDENT, UUID.randomUUID())));
+        assertFalse(unauthenticated.isSuccess());
+        assertEquals("Authentication required.", unauthenticated.getError());
         Response invalid = result(client.send(new Request(RequestType.GET_MENU, "invalid")));
         assertFalse(invalid.isSuccess());
         assertEquals("Invalid request payload.", invalid.getError());

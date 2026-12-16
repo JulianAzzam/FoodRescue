@@ -11,23 +11,23 @@ import java.util.UUID;
 public class TransportHandover {
 
     @Id
-    @Column(columnDefinition = "binary(16)")
+    @Column(columnDefinition = "char(36)")
     private UUID id;
 
     @Column(name = "incident_id", nullable = false,
-            columnDefinition = "binary(16)")
+            columnDefinition = "char(36)")
     private UUID incidentId;
 
     @Column(name = "donation_id", nullable = false,
-            columnDefinition = "binary(16)")
+            columnDefinition = "char(36)")
     private UUID donationId;
 
     @Column(name = "outgoing_volunteer_id", nullable = false,
-            columnDefinition = "binary(16)")
+            columnDefinition = "char(36)")
     private UUID outgoingVolunteerId;
 
     @Column(name = "replacement_volunteer_id",
-            columnDefinition = "binary(16)")
+            columnDefinition = "char(36)")
     private UUID replacementVolunteerId;
 
     @Embedded
@@ -42,7 +42,7 @@ public class TransportHandover {
     private Boolean needsColdChain;
     private LocalDateTime offerWithdrawnAt;
     private LocalDateTime withdrawnAt;
-    @Column(columnDefinition = "binary(16)")
+    @Column(columnDefinition = "char(36)")
     private UUID withdrawnBy;
     private boolean beforePickup;
 

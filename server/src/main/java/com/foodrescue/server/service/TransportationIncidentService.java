@@ -34,14 +34,17 @@ public class TransportationIncidentService {
 
     public Incident reportTransportationIncident(UUID donationId, UUID reporterId,
                                                   String description, Location location, UUID expectedAttemptId) {
-        return reportTransport(donationId, reporterId, description, false, location, expectedAttemptId);
+        return reportTransport(donationId, reporterId, description, false, location, expectedAttemptId).incident();
     }
 
     public Incident reportDelay(UUID donationId, UUID reporterId, String description) {
-        return reportTransport(donationId, reporterId, description, true, null, null);
+        return reportTransport(donationId, reporterId, description, true, null, null).incident();
     }
 
-    private Incident reportTransport(UUID donationId, UUID reporterId, String description, boolean delayOnly,
+    // Capture the recipient and stage under the donation lock, before a cancellation can change them.
+    public record TransportResult(Incident incident, UUID organization, DonationStatus stage) { }
+
+    public TransportResult reportTransport(UUID donationId, UUID reporterId, String description, boolean delayOnly,
                                      Location location, UUID expectedAttemptId) {
         if (donationId == null || reporterId == null) {
             throw new IllegalArgumentException("Missing identifiers.");
@@ -81,9 +84,9 @@ public class TransportationIncidentService {
             LocalDateTime now = LocalDateTime.now();
             if (markOverdue(donation, now)) return null;
             Location pickup = before ? donation.getPickupLocation() : location;
-            if (!delayOnly && ((before && location != null) || pickup == null
-                    || !Double.isFinite(pickup.getLatitude()) || Math.abs(pickup.getLatitude()) > 90
-                    || !Double.isFinite(pickup.getLongitude()) || Math.abs(pickup.getLongitude()) > 180)) {
+            if (!delayOnly && (pickup == null || (before
+                    ? location != null || !pickup.hasPickupPoint()
+                    : !pickup.hasValidCoordinates()))) {
                 throw new IllegalArgumentException("Invalid pickup point.");
             }
 
@@ -108,7 +111,7 @@ public class TransportationIncidentService {
             }
             donation.setUpdatedAt(now);
 
-            return incident;
+            return new TransportResult(incident, donation.getOrganizationId(), donation.getStatus());
         });
     }
 
@@ -135,7 +138,8 @@ public class TransportationIncidentService {
             if (h.getReplacementVolunteerId() != null || (publish && h.getOfferedAt() != null)) {
                 throw new IllegalStateException("Already offered or assigned.");
             }
-            if (h.getNeedsColdChain() != null && h.getNeedsColdChain() != needsColdChain) {
+            boolean cold = VolunteerAvailability.coldChain(d, needsColdChain);
+            if (h.getNeedsColdChain() != null && h.getNeedsColdChain() != cold) {
                 throw new IllegalArgumentException("Equipment requirement changed.");
             }
             double weight = d.totalWeightKg();
@@ -151,14 +155,14 @@ public class TransportationIncidentService {
                     where o.id = :owner
                     """, Volunteer.class).setParameter("owner", organizationId).getResultList();
             List<Candidate> recipients = pool.stream()
-                    .filter(v -> eligible(em, h, v, weight, needsColdChain))
+                    .filter(v -> eligible(em, d, h, v, cold))
                     .map(v -> new Candidate(v.getId(), v.getName())).toList();
             LocalDateTime now = LocalDateTime.now();
             if (markOverdue(d, now)) {
                 return null;
             }
             if (publish && !recipients.isEmpty()) {
-                h.openOffer(needsColdChain, now);
+                h.openOffer(cold, now);
             }
             return recipients;
         });
@@ -223,7 +227,7 @@ public class TransportationIncidentService {
                 Donation d = (Donation) row[1];
                 double weight = d.totalWeightKg();
                 if (!overdue(d, now)
-                        && eligible(em, h, v, weight, h.getNeedsColdChain())) {
+                        && eligible(em, d, h, v, h.getNeedsColdChain())) {
                     offers.add(new AvailableOffer(h.getId(), d.getId(), weight, h.getNeedsColdChain(),
                             deadline(d), h.getFoodLocation(), d.getDropoffLocation(), FoodSafetyService.choice(d).food(), h.isBeforePickup()));
                 }
@@ -308,9 +312,9 @@ public class TransportationIncidentService {
             // Serialize selections across different donations before reading availability.
             Volunteer v = em.find(Volunteer.class, volunteerId, LockModeType.PESSIMISTIC_WRITE);
             if (direct) requireActive(em, organizationId);
-            boolean cold = direct ? directColdChain : h.getNeedsColdChain();
+            boolean cold = VolunteerAvailability.coldChain(d, direct ? directColdChain : h.getNeedsColdChain());
             if ((h.getNeedsColdChain() != null && h.getNeedsColdChain() != cold)
-                    || !eligible(em, h, v, d.totalWeightKg(), cold)
+                    || !eligible(em, d, h, v, cold)
                     || (direct && !member(em, d, volunteerId))) {
                 throw new IllegalArgumentException("Ineligible replacement.");
             }
@@ -339,26 +343,9 @@ public class TransportationIncidentService {
                 .setParameter("id", volunteerId).getSingleResult() > 0;
     }
 
-    private boolean eligible(EntityManager em, TransportHandover h, Volunteer v, double weight, boolean cold) {
-        if (v == null || v.getId().equals(h.getOutgoingVolunteerId())
-                || v.getAccountStatus() != AccountStatus.ACCEPTED
-                || v.getVehicle() == null || !v.getVehicle().canCarry(weight, cold)) {
-            return false;
-        }
-        return em.createQuery("""
-                select count(d) from Donation d
-                where (d.volunteerId = :id and d.status in :active)
-                   or (d.status in :held and exists (
-                       select h.id from TransportHandover h
-                       where h.id = d.transportAttemptId and h.id <> :attempt and h.replacementVolunteerId = :id
-                       and (h.outgoingConfirmedAt is null or h.replacementConfirmedAt is null)))
-                """, Long.class)
-                .setParameter("id", v.getId()).setParameter("attempt", h.getId())
-                .setParameter("active", List.of(DonationStatus.PENDING_ASSIGNMENT, DonationStatus.RESERVED,
-                        DonationStatus.IN_TRANSIT, DonationStatus.ON_HOLD, DonationStatus.AWAITING_CONFIRMATION,
-                        DonationStatus.BLOCKED))
-                .setParameter("held", List.of(DonationStatus.ON_HOLD, DonationStatus.BLOCKED))
-                .getSingleResult() == 0;
+    private boolean eligible(EntityManager em, Donation d, TransportHandover h, Volunteer v, boolean cold) {
+        return v != null && !v.getId().equals(h.getOutgoingVolunteerId())
+                && VolunteerAvailability.eligible(em, d, v, h.getId(), cold);
     }
 
     public HandoverInfo getHandoverInfo(UUID handoverId, UUID volunteerId) {
@@ -397,7 +384,7 @@ public class TransportationIncidentService {
                 h.confirmHandover(volunteerId, now);
                 if (h.isFullyConfirmed()) {
                     boolean direct = h.getOfferedAt() == null || h.getOfferWithdrawnAt() != null;
-                    if (!eligible(em, h, selected, d.totalWeightKg(), h.getNeedsColdChain())
+                    if (!eligible(em, d, h, selected, h.getNeedsColdChain())
                             || (direct && !member(em, d, replacement))) {
                         throw new IllegalStateException("Replacement no longer eligible.");
                     }
@@ -467,8 +454,7 @@ public class TransportationIncidentService {
 
     private boolean markOverdue(Donation d, LocalDateTime now) {
         if (overdue(d, now)) {
-            d.setStatus(d.getOriginalPickupAt() == null ? DonationStatus.EXPIRED : DonationStatus.INCOMPLETE);
-            d.setUpdatedAt(now);
+            new DonationLifecycle().advanceDeadlines(d, now);
             return true;
         }
         return false;
