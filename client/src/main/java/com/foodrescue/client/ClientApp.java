@@ -1,6 +1,7 @@
 package com.foodrescue.client;
 
 import com.foodrescue.client.views.OrganizationDonationView;
+import com.foodrescue.client.views.TransportDonationView;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -18,10 +19,13 @@ public class ClientApp extends Application {
     private final TextField host = new TextField(System.getenv().getOrDefault("SERVER_HOST", "localhost"));
     private final TextField port = new TextField(System.getenv().getOrDefault("SERVER_PORT", "3000"));
     private final Button connect = new Button("Connect");
-    private final Button directAssignment = new Button("Direct assignment");
+    private final Button directAssignment = new Button("Organization donations");
+    private final Button volunteerDelivery = new Button("Volunteer delivery");
+    private final Button restaurantDelivery = new Button("Restaurant delivery");
     private final Label status = new Label("Enter the server host and port.");
     private FoodRescueClient client;
     private Stage assignmentWindow;
+    private Stage transportWindow;
     private volatile boolean stopped;
 
     @Override
@@ -34,15 +38,17 @@ public class ClientApp extends Application {
         connect.setMaxWidth(Double.MAX_VALUE);
         connect.setStyle("-fx-background-color: #23764b; -fx-text-fill: white; -fx-padding: 10;");
         connect.setOnAction(event -> connectOrDisconnect());
-        directAssignment.setDisable(true);
+        setDonationActionsEnabled(false);
         directAssignment.setOnAction(event -> openDirectAssignment(stage));
+        volunteerDelivery.setOnAction(event -> openTransportDelivery(stage, false));
+        restaurantDelivery.setOnAction(event -> openTransportDelivery(stage, true));
         status.setWrapText(true);
         VBox form = new VBox(12, title, new Label("Server host"), host,
-                new Label("Port"), port, connect, directAssignment, status);
+                new Label("Port"), port, connect, directAssignment, volunteerDelivery, restaurantDelivery, status);
         form.setPadding(new Insets(28));
         form.setStyle("-fx-font-family: 'Segoe UI'; -fx-font-size: 14; -fx-background-color: #f6f8f6;");
         stage.setTitle("FoodRescue — Server connection");
-        stage.setScene(new Scene(form, 400, 400));
+        stage.setScene(new Scene(form, 400, 460));
         stage.setResizable(false);
         stage.show();
     }
@@ -59,7 +65,7 @@ public class ClientApp extends Application {
             controller.setClient(client);
             Stage window = new Stage();
             window.initOwner(owner);
-            window.setTitle("FoodRescue — Direct assignment");
+            window.setTitle("FoodRescue — Organization donations");
             window.setScene(scene);
             window.setOnHidden(event -> assignmentWindow = null);
             assignmentWindow = window;
@@ -69,10 +75,29 @@ public class ClientApp extends Application {
         }
     }
 
+    private void openTransportDelivery(Stage owner, boolean restaurant) {
+        if (transportWindow != null) {
+            transportWindow.close();
+        }
+        Stage window = new Stage();
+        window.initOwner(owner);
+        window.setTitle(restaurant ? "FoodRescue — Restaurant delivery" : "FoodRescue — Volunteer delivery");
+        window.setScene(new Scene(new TransportDonationView(client, restaurant)));
+        window.setOnHidden(event -> transportWindow = null);
+        transportWindow = window;
+        window.show();
+    }
+
+    private void setDonationActionsEnabled(boolean enabled) {
+        directAssignment.setDisable(!enabled);
+        volunteerDelivery.setDisable(!enabled);
+        restaurantDelivery.setDisable(!enabled);
+    }
+
     private void connectOrDisconnect() {
         if (client != null) {
             connect.setDisable(true);
-            directAssignment.setDisable(true);
+            setDonationActionsEnabled(false);
             status.setText("Disconnecting…");
             FoodRescueClient current = client;
             background(() -> close(current));
@@ -118,7 +143,7 @@ public class ClientApp extends Application {
                     if (client == candidate && candidate.isConnected()) {
                         connect.setText("Disconnect");
                         connect.setDisable(false);
-                        directAssignment.setDisable(false);
+                        setDonationActionsEnabled(true);
                         status.setText("Connected to " + serverHost + ":" + serverPort);
                     }
                 });
@@ -133,9 +158,12 @@ public class ClientApp extends Application {
         Platform.runLater(() -> {
             if (!stopped && client == source) {
                 client = null;
-                directAssignment.setDisable(true);
+                setDonationActionsEnabled(false);
                 if (assignmentWindow != null) {
                     assignmentWindow.close();
+                }
+                if (transportWindow != null) {
+                    transportWindow.close();
                 }
                 host.setDisable(false);
                 port.setDisable(false);

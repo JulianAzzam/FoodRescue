@@ -24,6 +24,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.foodrescue.common.enums.DonationStatus.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -39,6 +40,8 @@ class DirectAssignmentEndToEndTest {
         UUID volunteerId = UUID.randomUUID();
         UUID outsiderId = UUID.randomUUID();
         UUID donationId = UUID.randomUUID();
+        UUID openDonationId = UUID.randomUUID();
+        UUID restaurantDonationId = UUID.randomUUID();
         UUID overdueDonationId = UUID.randomUUID();
         UUID lapsedReservationId = UUID.randomUUID();
         UUID overdueDeliveryId = UUID.randomUUID();
@@ -67,6 +70,11 @@ class DirectAssignmentEndToEndTest {
                 em.persist(new Donation(donationId, restaurantId, null, null, List.of(), AVAILABLE, null,
                         null, null, null, now, now, now, now.plusHours(1), Duration.ofMinutes(30),
                         null, null, null, null, null));
+                for (UUID id : List.of(openDonationId, restaurantDonationId)) {
+                    em.persist(new Donation(id, restaurantId, null, null, List.of(), AVAILABLE, null,
+                            null, null, null, now, now, now, now.plusHours(1), Duration.ofMinutes(30),
+                            null, null, null, null, null));
+                }
                 em.persist(new Donation(overdueDonationId, restaurantId, null, null, List.of(), AVAILABLE, null,
                         null, null, null, now, now, now.minusHours(1), now.minusMinutes(1), Duration.ofMinutes(30),
                         null, null, null, null, null));
@@ -96,11 +104,17 @@ class DirectAssignmentEndToEndTest {
                 }
             };
             AtomicBoolean nextConnectionIsOrganization = new AtomicBoolean();
+            AtomicReference<UUID> nextTransporter = new AtomicReference<>();
             try (var server = new FoodRescueServer("localhost", 0, dispatcher, Duration.ofMillis(100)) {
                 @Override
                 protected void clientConnected(ConnectionToClient client) {
                     if (nextConnectionIsOrganization.getAndSet(false)) {
                         setAuthenticatedOrganization(client, organizationId);
+                    } else {
+                        UUID transporterId = nextTransporter.getAndSet(null);
+                        if (transporterId != null) {
+                            setAuthenticatedTransporter(client, transporterId);
+                        }
                     }
                 }
             }) {
@@ -169,12 +183,41 @@ class DirectAssignmentEndToEndTest {
                             organization.requestDirectReservation(donationId).get(5, TimeUnit.SECONDS).getPayload());
                     assertEquals(RESERVED,
                             organization.assignDirectVolunteer(donationId, volunteerId).get(5, TimeUnit.SECONDS).getPayload());
-                    assertEquals(IN_TRANSIT, donations.confirmPickup(donationId, volunteerId).getStatus());
-                    Response tooLate = organization.cancelDonationReservation(donationId).get(5, TimeUnit.SECONDS);
-                    assertFalse(tooLate.isSuccess());
-                    assertEquals(IN_TRANSIT, database.read(Donation.class, donationId).getStatus());
+                    nextTransporter.set(volunteerId);
+                    try (var volunteer = new FoodRescueClient("localhost", server.getPort())) {
+                        volunteer.connect();
+                        assertStatus(IN_TRANSIT, volunteer.confirmDonationPickup(donationId));
+                        Response tooLate = organization.cancelDonationReservation(donationId).get(5, TimeUnit.SECONDS);
+                        assertFalse(tooLate.isSuccess());
+                        assertEquals(IN_TRANSIT, database.read(Donation.class, donationId).getStatus());
+                        assertStatus(AWAITING_CONFIRMATION, volunteer.confirmDonationArrival(donationId));
+                        assertStatus(DELIVERED, organization.confirmDonationReceipt(donationId));
+                        assertEquals(DELIVERED, database.read(Donation.class, donationId).getStatus());
+
+                        assertStatus(PENDING_ASSIGNMENT, organization.requestOpenReservation(openDonationId));
+                        assertStatus(RESERVED, volunteer.acceptOpenAssignment(openDonationId));
+                        assertEquals(volunteerId, database.read(Donation.class, openDonationId).getVolunteerId());
+                    }
+                    nextTransporter.set(restaurantId);
+                    try (var restaurant = new FoodRescueClient("localhost", server.getPort())) {
+                        restaurant.connect();
+                        assertStatus(PENDING_ASSIGNMENT,
+                                restaurant.offerRestaurantDelivery(restaurantDonationId, organizationId));
+                        assertStatus(RESERVED, organization.acceptRestaurantDelivery(restaurantDonationId));
+                        assertStatus(IN_TRANSIT, restaurant.confirmDonationPickup(restaurantDonationId));
+                        assertStatus(AWAITING_CONFIRMATION, organization.confirmDonationReceipt(restaurantDonationId));
+                        assertStatus(DELIVERED, restaurant.confirmDonationArrival(restaurantDonationId));
+                        assertEquals(DELIVERED, database.read(Donation.class, restaurantDonationId).getStatus());
+                    }
                 }
             }
         }
+    }
+
+    private static void assertStatus(com.foodrescue.common.enums.DonationStatus expected,
+                                     java.util.concurrent.CompletableFuture<Response> pending) throws Exception {
+        Response response = pending.get(5, TimeUnit.SECONDS);
+        assertTrue(response.isSuccess(), response.getError());
+        assertEquals(expected, response.getPayload());
     }
 }

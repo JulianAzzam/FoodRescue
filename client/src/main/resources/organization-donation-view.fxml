@@ -9,10 +9,13 @@
     <padding><Insets top="24" right="24" bottom="24" left="24"/></padding>
     <Label text="Donation ID"/>
     <TextField fx:id="donationId"/>
-    <Button text="Request reservation" onAction="#handleClaimDonation"/>
+    <Button text="Request direct reservation" onAction="#handleClaimDonation"/>
+    <Button text="Request open reservation" onAction="#handleRequestOpenReservation"/>
     <Label text="Volunteer ID"/>
     <TextField fx:id="volunteerId"/>
     <Button text="Assign volunteer" onAction="#handleAssignVolunteer"/>
     <Button text="Cancel reservation" onAction="#handleCancelReservation"/>
+    <Button text="Accept restaurant delivery" onAction="#handleAcceptRestaurantDelivery"/>
+    <Button text="Confirm receipt" onAction="#handleConfirmReceipt"/>
     <Label fx:id="status" wrapText="true"/>
 </VBox>

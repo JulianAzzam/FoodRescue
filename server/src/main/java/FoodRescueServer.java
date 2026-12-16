@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class FoodRescueServer extends AbstractServer implements AutoCloseable {
     private static final System.Logger LOGGER = System.getLogger(FoodRescueServer.class.getName());
     private static final String AUTHENTICATED_ORGANIZATION = "authenticatedOrganizationId";
+    private static final String AUTHENTICATED_TRANSPORTER = "authenticatedTransporterId";
     private static final Duration DEADLINE_CHECK_INTERVAL = Duration.ofSeconds(30);
     private final String host;
     private final RequestDispatcher dispatcher;
@@ -107,13 +108,20 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
                 Response response;
                 try {
                     UUID organizationId;
+                    UUID transporterId;
                     synchronized (client) {
                         organizationId = client.getInfo(AUTHENTICATED_ORGANIZATION) instanceof UUID id ? id : null;
+                        transporterId = client.getInfo(AUTHENTICATED_TRANSPORTER) instanceof UUID id ? id : null;
                     }
-                    response = request.getType() == RequestType.REQUEST_DIRECT_RESERVATION
-                            || request.getType() == RequestType.ASSIGN_DIRECT_VOLUNTEER
-                            || request.getType() == RequestType.CANCEL_DONATION_RESERVATION
-                            ? dispatcher.dispatch(request, organizationId) : dispatcher.dispatch(request);
+                    response = switch (request.getType()) {
+                        case REQUEST_DIRECT_RESERVATION, ASSIGN_DIRECT_VOLUNTEER, CANCEL_DONATION_RESERVATION,
+                                REQUEST_OPEN_RESERVATION, CONFIRM_DONATION_RECEIPT, ACCEPT_RESTAURANT_DELIVERY ->
+                                dispatcher.dispatch(request, organizationId);
+                        case ACCEPT_OPEN_ASSIGNMENT, CONFIRM_DONATION_PICKUP, CONFIRM_DONATION_ARRIVAL,
+                                OFFER_RESTAURANT_DELIVERY, PUBLISH_FOR_VOLUNTEER_DELIVERY ->
+                                dispatcher.dispatch(request, null, transporterId);
+                        default -> dispatcher.dispatch(request);
+                    };
                 } catch (RuntimeException failure) {
                     response = Response.failure(request.getRequestId(), "Request could not be completed.");
                 }
@@ -128,6 +136,15 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
     protected final void setAuthenticatedOrganization(ConnectionToClient client, UUID organizationId) {
         synchronized (client) {
             client.setInfo(AUTHENTICATED_ORGANIZATION, organizationId);
+            client.setInfo(AUTHENTICATED_TRANSPORTER, null);
+        }
+    }
+
+    /** Called by the server's sign-in handler after verifying the transporter account. */
+    protected final void setAuthenticatedTransporter(ConnectionToClient client, UUID transporterId) {
+        synchronized (client) {
+            client.setInfo(AUTHENTICATED_ORGANIZATION, null);
+            client.setInfo(AUTHENTICATED_TRANSPORTER, transporterId);
         }
     }
 

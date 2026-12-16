@@ -34,6 +34,36 @@ public class OrganizationDonationView {
     }
 
     @FXML
+    private void handleRequestOpenReservation() {
+        try {
+            submit(client.requestOpenReservation(UUID.fromString(donationId.getText().trim())),
+                    DonationStatus.PENDING_ASSIGNMENT, "Donation held for open volunteer assignment.");
+        } catch (IllegalArgumentException failure) {
+            status.setText("Enter a valid donation ID.");
+        }
+    }
+
+    @FXML
+    private void handleAcceptRestaurantDelivery() {
+        try {
+            submit(client.acceptRestaurantDelivery(UUID.fromString(donationId.getText().trim())),
+                    DonationStatus.RESERVED, "Restaurant delivery accepted. The donation is reserved.");
+        } catch (IllegalArgumentException failure) {
+            status.setText("Enter a valid donation ID.");
+        }
+    }
+
+    @FXML
+    private void handleConfirmReceipt() {
+        try {
+            submit(client.confirmDonationReceipt(UUID.fromString(donationId.getText().trim())),
+                    DonationStatus.DELIVERED, "Receipt confirmed. The donation is delivered.");
+        } catch (IllegalArgumentException failure) {
+            status.setText("Enter a valid donation ID.");
+        }
+    }
+
+    @FXML
     private void handleCancelReservation() {
         try {
             submit(client.cancelDonationReservation(UUID.fromString(donationId.getText().trim())),

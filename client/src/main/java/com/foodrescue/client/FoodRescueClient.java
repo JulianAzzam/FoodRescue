@@ -4,6 +4,7 @@ import com.foodrescue.common.communication.DirectVolunteerAssignment;
 import com.foodrescue.common.communication.Request;
 import com.foodrescue.common.communication.RequestType;
 import com.foodrescue.common.communication.Response;
+import com.foodrescue.common.communication.RestaurantDeliveryOffer;
 import ocsf.client.AbstractClient;
 
 import java.io.IOException;
@@ -55,6 +56,39 @@ public class FoodRescueClient extends AbstractClient implements AutoCloseable {
 
     public CompletableFuture<Response> cancelDonationReservation(UUID donationId) {
         return send(new Request(RequestType.CANCEL_DONATION_RESERVATION, donationId));
+    }
+
+    public CompletableFuture<Response> requestOpenReservation(UUID donationId) {
+        return send(new Request(RequestType.REQUEST_OPEN_RESERVATION, donationId));
+    }
+
+    public CompletableFuture<Response> acceptOpenAssignment(UUID donationId) {
+        return send(new Request(RequestType.ACCEPT_OPEN_ASSIGNMENT, donationId));
+    }
+
+    public CompletableFuture<Response> confirmDonationPickup(UUID donationId) {
+        return send(new Request(RequestType.CONFIRM_DONATION_PICKUP, donationId));
+    }
+
+    public CompletableFuture<Response> confirmDonationArrival(UUID donationId) {
+        return send(new Request(RequestType.CONFIRM_DONATION_ARRIVAL, donationId));
+    }
+
+    public CompletableFuture<Response> confirmDonationReceipt(UUID donationId) {
+        return send(new Request(RequestType.CONFIRM_DONATION_RECEIPT, donationId));
+    }
+
+    public CompletableFuture<Response> offerRestaurantDelivery(UUID donationId, UUID organizationId) {
+        return send(new Request(RequestType.OFFER_RESTAURANT_DELIVERY,
+                new RestaurantDeliveryOffer(donationId, organizationId)));
+    }
+
+    public CompletableFuture<Response> acceptRestaurantDelivery(UUID donationId) {
+        return send(new Request(RequestType.ACCEPT_RESTAURANT_DELIVERY, donationId));
+    }
+
+    public CompletableFuture<Response> publishForVolunteerDelivery(UUID donationId) {
+        return send(new Request(RequestType.PUBLISH_FOR_VOLUNTEER_DELIVERY, donationId));
     }
 
     public CompletableFuture<Response> assignDirectVolunteer(UUID donationId, UUID volunteerId) {
