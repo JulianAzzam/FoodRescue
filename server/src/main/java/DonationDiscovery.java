@@ -20,7 +20,7 @@ final class DonationDiscovery {
                 .toList();
     }
 
-    private static DonationSummary summarize(Organization org, Donation donation) {
+    static DonationSummary summarize(Organization org, Donation donation) {
         Location pickup = donation.getPickupLocation();
         Location origin = org.getLocation();
         Double distance = origin != null && origin.hasValidCoordinates()
@@ -29,17 +29,16 @@ final class DonationDiscovery {
         List<String> restrictions = new ArrayList<>();
         List<String> preferences = new ArrayList<>();
         OrganizationPreferences profile = org.getPreferences();
-        if (profile == null) {
-            restrictions.add("Organization dietary settings unavailable");
-        } else {
+        if (profile != null) {
             restrictions.addAll(profile.dietaryRestrictions(donation));
             preferences.addAll(profile.preferenceMismatches(donation));
             if (distance != null && !profile.withinServiceArea(distance)) {
                 preferences.add("Outside service area");
             }
         }
-        if (org.getStorage() == null) restrictions.add("Storage information unavailable");
-        else restrictions.addAll(org.getStorage().storageRestrictions(donation));
+        if (org.getStorage() != null) {
+            restrictions.addAll(org.getStorage().storageRestrictions(donation));
+        }
 
         var categories = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
         long quantity = 0;

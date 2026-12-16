@@ -76,8 +76,7 @@ public class RestaurantDonationView {
         client.menu(restaurantId).whenCompleteAsync((items, error) -> {
             form.setDisable(false);
             if (error != null) {
-                error.printStackTrace();
-                message(status, "Cannot load menu. Check the connection, approved restaurant ID and saved menu.", true);
+                message(status, "Cannot load menu. Check your connection and save a dish in Manage my menu.", true);
                 return;
             }
             rows.clear();

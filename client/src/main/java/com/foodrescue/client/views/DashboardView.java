@@ -56,10 +56,15 @@ public class DashboardView {
         actionsContainer.getChildren().clear();
         if (role == UserRole.RESTAURANT) {
             actionsContainer.getChildren().add(
-                    actionButton("Manage my menu", () -> app.showMenuView()));   // DEV-05
-            actionsContainer.getChildren().add(actionButton("Create donation", app::showDonations));
+                    actionButton("Manage my menu", () -> app.showMenuView()));
+            actionsContainer.getChildren().add(actionButton("Create donation", () -> app.showDonations(false)));
         } else if (role == UserRole.ORGANIZATION) {
-            actionsContainer.getChildren().add(actionButton("Find donations", app::showDonations));
+            actionsContainer.getChildren().add(actionButton("Find donations", () -> app.showDonations(false)));
+        }
+        if (role != UserRole.ADMIN) {
+            actionsContainer.getChildren().add(actionButton(
+                    role == UserRole.ORGANIZATION ? "Reservations and deliveries" : "Deliveries",
+                    () -> app.showDonations(true)));
         }
     }
 

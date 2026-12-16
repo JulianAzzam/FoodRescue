@@ -2,6 +2,8 @@ package com.foodrescue.client.views;
 
 import com.foodrescue.client.DonationClient;
 import com.foodrescue.common.communication.*;
+import com.foodrescue.common.enums.AssignmentMode;
+import com.foodrescue.common.enums.DonationStatus;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.fxml.FXML;
@@ -98,7 +100,7 @@ public class OrganizationDonationView {
         client.discover(search).whenCompleteAsync((rows, error) -> {
             filters.setDisable(false);
             if (error != null) {
-                message(status, "Search failed. Check the connection and approved organization ID.", true);
+                message(status, "Search failed. Check your connection and session.", true);
                 return;
             }
             results.getItems().setAll(rows);
@@ -135,17 +137,26 @@ public class OrganizationDonationView {
                 line("Cannot load details. Refresh the list.", warningStyle);
                 return;
             }
-            showDetails(donation);
+            showDetails(donation, row.eligible());
         }, Platform::runLater);
     }
 
-    private void showDetails(DonationDetails d) {
-        if (d.status() != com.foodrescue.common.enums.DonationStatus.AVAILABLE
+    private void showDetails(DonationDetails d, boolean eligible) {
+        if (d.status() != DonationStatus.AVAILABLE
                 || java.time.LocalDateTime.now().isAfter(d.latestPickupAt())
                 || !java.time.LocalDateTime.now().isBefore(d.expiresAt())) {
             details.getChildren().clear();
             line("No longer available. Refresh the list.", warningStyle);
             return;
+        }
+        if (eligible && d.assignmentMode() != AssignmentMode.RESTAURANT_DELIVER) {
+            Button direct = new Button("Reserve for a member");
+            Button open = new Button("Request an open volunteer");
+            direct.setOnAction(e -> reserve(d.donationId(), true));
+            open.setOnAction(e -> reserve(d.donationId(), false));
+            details.getChildren().addAll(direct, open);
+        } else if (eligible) {
+            line("Restaurant delivery offers appear under Reservations and deliveries.", hintStyle);
         }
         line(String.format(Locale.ROOT, "Food • %.2f kg", d.totalWeightKg()), sectionStyle);
         for (var item : d.items()) {
@@ -181,6 +192,23 @@ public class OrganizationDonationView {
     private static String yes(boolean value) { return value ? "Yes" : "No"; }
     private static String listed(List<String> values) { return values.isEmpty() ? "None listed" : String.join(", ", values); }
 
-    @FXML public void handleClaimDonation() { throw new UnsupportedOperationException(); }
-    @FXML public void handleConfirmReceipt() { throw new UnsupportedOperationException(); }
+    private void reserve(UUID id, boolean direct) {
+        filters.setDisable(true);
+        results.setDisable(true);
+        details.setDisable(true);
+        var request = direct ? client.requestDirectReservation(id) : client.requestOpenReservation(id);
+        request.whenCompleteAsync((response, error) -> {
+            filters.setDisable(false);
+            results.setDisable(false);
+            details.setDisable(false);
+            if (error != null || !response.isSuccess()) {
+                message(status, error == null ? response.getError() : "Connection failed. Refresh to check.", true);
+                return;
+            }
+            results.getItems().removeIf(row -> id.equals(row.donationId()));
+            boolean held = response.getPayload() == DonationStatus.PENDING_ASSIGNMENT;
+            message(status, held ? "Reservation started. Open Reservations and deliveries from the dashboard "
+                    + (direct ? "to assign a member." : "to track it.") : "Status changed. Refresh the list.", !held);
+        }, Platform::runLater);
+    }
 }

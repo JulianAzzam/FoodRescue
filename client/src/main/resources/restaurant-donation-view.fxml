@@ -33,7 +33,7 @@
             </VBox>
             <VBox spacing="10" style="$cardStyle">
                 <Label text="Pickup and delivery" style="$sectionStyle"/>
-                <Label style="$hintStyle" wrapText="true" text="Use local time in YYYY-MM-DD HH:mm format. Pickup defaults to your saved restaurant address."/>
+                <Label style="$hintStyle" wrapText="true" text="Use local time in YYYY-MM-DD HH:mm format. Pickup is optional and defaults to your saved address if available."/>
                 <TilePane prefColumns="3" hgap="14" vgap="10" prefTileWidth="246">
                     <VBox spacing="4"><Label text="Prepared at (optional)"/><TextField fx:id="prepared" promptText="YYYY-MM-DD HH:mm"/></VBox>
                     <VBox spacing="4"><Label text="Earliest pickup (optional)"/><TextField fx:id="earliest" promptText="YYYY-MM-DD HH:mm"/></VBox>

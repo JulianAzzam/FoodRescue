@@ -25,7 +25,7 @@ public final class DatabaseAdapter implements AutoCloseable {
     private final ReentrantReadWriteLock lifecycleLock = new ReentrantReadWriteLock(true);
     private boolean closed;
 
-    private DatabaseAdapter(EntityManagerFactory factory) {
+    public DatabaseAdapter(EntityManagerFactory factory) {
         this.factory = Objects.requireNonNull(factory, "factory");
     }
 

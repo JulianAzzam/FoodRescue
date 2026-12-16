@@ -49,9 +49,10 @@ public final class DonationDemo {
                     null, null, AccountStatus.ACCEPTED, runCheck ? null : samplePickup, menu));
             var org = db.create(new Organization(null, "org@example.org", DonationTestSession.HASH, "Haifa Pantry", now, now,
                     null, null, AccountStatus.ACCEPTED, new Location(32.81, 34.99, null, "Haifa Pantry"),
-                    new Storage(null, 80, 5, true, false, 4),
-                    OrganizationPreferences.unrestricted(),
+                    null, null,
                     null, new ArrayList<>()));
+            db.create(new Volunteer(null, "driver@example.org", DonationTestSession.HASH, "Sam",
+                    now, now, null, null, AccountStatus.ACCEPTED, null, null));
             var controller = new DonationController(() -> db);
             for (int i = 0; i < menu.getItems().size(); i++) {
                 var draft = Donation.draft(restaurant.getId());
