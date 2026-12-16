@@ -6,9 +6,12 @@ import com.foodrescue.common.enums.AccountStatus;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import com.foodrescue.common.communication.RegistrationResponse;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class AuthenticationController {
     private final DatabaseAdapter database;
+    private final Map<UUID, User> sessions = new ConcurrentHashMap<>();
 
     public AuthenticationController() {
         this(null);
@@ -24,8 +27,15 @@ public class AuthenticationController {
                 : DatabaseAdapter.getInstance();
     }
 
-    public void logout(UUID sessionId) { throw new UnsupportedOperationException(); }
-    public boolean validateSession(UUID sessionId) { throw new UnsupportedOperationException(); }
+    public void logout(UUID sessionId) {
+        if (sessionId == null || sessions.remove(sessionId) == null) {
+            throw new IllegalArgumentException("Invalid session.");
+        }
+    }
+
+    public boolean validateSession(UUID sessionId) {
+        return sessionId != null && sessions.containsKey(sessionId);
+    }
 
     public User login(String email, String password) {
 
@@ -108,7 +118,6 @@ public class AuthenticationController {
         );
     }
 
-
     private String normalizeEmail(String email) {
         return email.strip().toLowerCase(Locale.ROOT);
     }
@@ -126,6 +135,7 @@ public class AuthenticationController {
                         .orElse(null)
         );
     }
+
     private User createUser(RegistrationForm form) {
         UUID id = UUID.randomUUID();
         String email = normalizeEmail(form.getEmail());
@@ -226,5 +236,29 @@ public class AuthenticationController {
 
             return null;
         });
+    }
+
+    public UUID createSession(String email, String password) {
+        User user = login(email, password);
+
+        UUID sessionId = UUID.randomUUID();
+
+        sessions.put(sessionId, user);
+
+        return sessionId;
+    }
+
+    public User getSessionUser(UUID sessionId) {
+        if (sessionId == null) {
+            throw new IllegalArgumentException("Session ID is required.");
+        }
+
+        User user = sessions.get(sessionId);
+
+        if (user == null) {
+            throw new IllegalArgumentException("Invalid session.");
+        }
+
+        return user;
     }
 }
