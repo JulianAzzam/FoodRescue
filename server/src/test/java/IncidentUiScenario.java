@@ -50,6 +50,11 @@ public final class IncidentUiScenario {
             click("connect");
             await(() -> app.getClient() != null && app.getClient().isConnected()
                     && window.getScene().lookup("#connect") == null);
+            fx(() -> {
+                app.openIncidents();
+                assertTrue(Window.getWindows().stream().noneMatch(w -> w.getScene().lookup("#workspace") != null));
+                return null;
+            });
             open(app, driver);
             click("loadDonations");
             select("donation");

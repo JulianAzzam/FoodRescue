@@ -66,7 +66,8 @@ public class ClientApp extends Application {
     }
 
     public void openIncidents() {
-        if (currentSession == null || client == null) return;
+        if (currentSession == null || client == null || !client.isConnected()
+                || currentSession.getRole() == com.foodrescue.common.enums.UserRole.RESTAURANT) return;
         if (incidentWindow != null) {
             incidentWindow.toFront();
             return;

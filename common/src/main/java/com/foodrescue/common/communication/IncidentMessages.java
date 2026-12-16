@@ -55,7 +55,8 @@ public final class IncidentMessages {
                            LocalDateTime assignedAt, LocalDateTime outgoingConfirmedAt,
                            LocalDateTime replacementConfirmedAt, Boolean needsColdChain, LocalDateTime offerWithdrawnAt,
                            boolean beforePickup, LocalDateTime withdrawnAt, UUID withdrawnBy) implements Serializable { }
-    public record TransportDetails(Report report, DonationStatus status, Handover handover) implements Serializable { }
+    public record TransportDetails(Report report, DonationStatus status, Handover handover,
+                                   UUID currentAttemptId) implements Serializable { }
     public record Candidate(UUID id, String name) implements Serializable { }
     public record Offer(UUID handoverId, UUID donationId, double weightKg, boolean needsColdChain,
                         LocalDateTime deadline, Point pickup, Point dropoff, List<FoodLine> food, boolean beforePickup) implements Serializable { }

@@ -38,7 +38,11 @@ public final class ReservationScenario {
         assertEquals("Restaurant reception", incidents.availableOffers(next).getFirst().pickup().getLabel());
         assertNull(donations.cancelDonation(id, owner).getTransportAttemptId());
         UUID fresh = donations.claimDonation(id, owner, OPEN_VOLUNTEER).getTransportAttemptId();
+        assertNotNull(fresh);
         assertNotEquals(first, fresh);
+        var history = incidents.transportationIncidents(id, owner);
+        assertEquals(old, history.getFirst().handover().getId());
+        assertEquals(fresh, history.getFirst().currentAttemptId());
         donations.acceptVolunteerAssignment(id, driver);
         assertThrows(IllegalStateException.class,
                 () -> incidents.reportTransportationIncident(id, driver, "Stale", null, first));

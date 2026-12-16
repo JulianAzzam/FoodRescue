@@ -178,7 +178,15 @@ public class Donation {
         }
     }
     public DonationStatus getStatus() { return status; }
-    public void setStatus(DonationStatus status) { this.status = status; }
+    public void setStatus(DonationStatus status) {
+        // Restoring a blocked pending reservation resumes the same assignment window.
+        if (status == DonationStatus.AVAILABLE || status == DonationStatus.EXPIRED
+                || (status == DonationStatus.PENDING_ASSIGNMENT && this.status != DonationStatus.BLOCKED)) {
+            // Release, expiry and new assignment invalidate the pointer. Incident history remains in its own rows.
+            transportAttemptId = null;
+        }
+        this.status = status;
+    }
     public AssignmentMode getAssignmentMode() { return assignmentMode; }
     public void setAssignmentMode(AssignmentMode assignmentMode) { this.assignmentMode = assignmentMode; }
     public Location getPickupLocation() { return pickupLocation; }

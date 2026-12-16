@@ -26,13 +26,13 @@ public final class DonationLifecycle {
                 && mode != AssignmentMode.RESTAURANT_DELIVER) {
             throw new IllegalStateException("The restaurant must publish this donation for volunteer delivery.");
         }
-        // The initial token distinguishes two reservations even with the same carrier.
-        donation.setTransportAttemptId(UUID.randomUUID());
         donation.setOrganizationId(organization.getId());
         donation.setDropoffLocation(organization.getLocation());
         donation.setAssignmentMode(mode);
         donation.setAssignmentRequestedAt(now);
         changeStatus(donation, PENDING_ASSIGNMENT, now);
+        // Entering pending clears any old handover. Issue the new reservation token afterwards.
+        donation.setTransportAttemptId(UUID.randomUUID());
     }
 
     public boolean canAssignVolunteer(Donation donation, AssignmentMode mode, LocalDateTime now) {
@@ -87,7 +87,6 @@ public final class DonationLifecycle {
     }
 
     private static void releaseReservation(Donation donation, DonationStatus nextStatus, LocalDateTime now) {
-        donation.setTransportAttemptId(null);
         donation.setOrganizationId(null);
         donation.setVolunteerId(null);
         donation.setAssignmentMode(null);

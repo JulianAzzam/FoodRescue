@@ -16,9 +16,11 @@ connection, displays role-specific tabs and closes on session change or disconne
 
 ## Verification scope
 
-On 2026-12-17, `mvn clean test` passed 211 tests with zero failures, errors or
-skips. The separate desktop command below passed after the administrator view
-was corrected to show supplied declarations and mark missing values as
+On 2026-12-17, after reconciling a052601, `mvn clean test` and `mvn test`
+each passed 212 tests with zero failures, errors or skips. The separate
+authenticated desktop scenario passed, including rejection of workspace
+access before login. The administrator view
+shows supplied declarations and marks missing values as
 "Not provided". The scenario checks a partially populated legacy donation.
 
 The integrated branch was tested against a fresh Hibernate H2 schema using the
@@ -101,9 +103,10 @@ include offerWithdrawnAt, withdrawnAt, withdrawnBy and beforePickup on transport
 For a database from an earlier DEV-09 build, backfill beforePickup=false, drop the
 unique constraint on transport_handovers.incident_id (multiple attempts per incident),
 and add nullable donations.transportAttemptId (CHAR(36)). Migrate existing
-binary UUIDs and their foreign keys to CHAR(36). Backfill the latest
-attempt ID per donation, checking open holds against the outgoing volunteer and
-incident. Resolve legacy holds missing a location before rollout. Hibernate update
+binary UUIDs and their foreign keys to CHAR(36). Backfill a handover ID only when it belongs to the current
+reservation. Leave available and expired donations without a pointer. Never
+reuse a previous handover for a pending assignment. Check open holds against
+the outgoing volunteer, incident and pickup location. Resolve legacy holds missing a location before rollout. Hibernate update
 alone cannot safely infer these migrations. Check any enum constraints for
 TRANSPORTATION_DELAY on incidents and the expanded NotificationType values
 on notifications before deployment.
@@ -126,12 +129,19 @@ transporter can confirm collection.
 
 ### DEV-07 reservation changes
 
-DonationLifecycle assigns a fresh transportAttemptId under the donation write
-lock at reservation. The token becomes the handover ID after interruption and
-survives an ordinary transfer. Cancellation, release and collection expiry clear
-the token and assignment fields while preserving the audit records. The H2
-rebooking regression reuses the same driver and rejects stale interruption,
-assignment and acceptance requests.
+The status guard from a052601 clears transportAttemptId on release, expiry
+and entry into a new pending assignment. Under the donation write lock,
+DonationLifecycle issues a fresh token **after** entering PENDING_ASSIGNMENT.
+Unblocking a still-valid pending reservation preserves its token. If the
+assignment window elapsed, release clears the token and assignment fields.
+
+An interruption replaces the token with the handover ID. It survives an
+ordinary transfer. Each TransportDetails row carries currentAttemptId so the
+workspace can show historical attempts without enabling their actions. The
+regressions cover direct status transitions and cancellation and rebooking
+through the lifecycle controller with the same driver. They reject stale
+interruption, assignment and acceptance requests and verify authenticated
+pickup by the current volunteer.
 
 After pickup, only the receiving organization may withdraw an assigned, incomplete
 attempt. WITHDRAW_REPLACEMENT records the actor and time and creates a fresh UUID
@@ -195,6 +205,17 @@ is available.
 
 Development at ebd52d8 includes DEV-04 and DEV-06. The DEV-07 lifecycle and
 authenticated route adaptations use a48008e. DEV-08 publisher, channels and
-message types use 36e7358. These are selective integrations. Reconcile the
-shared classes when merging the full branches, especially the service package
-of DonationLifecycle and automatic subscription at login.
+message types use 36e7358. These are selective integrations. The later DEV-07 and
+DEV-08 branch tips below are comparison points only.
+
+- **DEV-07 (99aa8d7)** adds delivery screens and DeliveryWorkspace. Reconcile
+  the default-package DonationLifecycle with the service-package version here.
+  Keep one scheduler and one deadline policy. Retain VolunteerAvailability
+  under the volunteer lock because checking donation.volunteerId alone misses
+  a pending handover. Preserve token issuance after the pending transition.
+- **DEV-08 (db47286)** already includes DEV-07 and wires a server publisher
+  for lifecycle events. Share that publisher with IncidentController when
+  integrating the full branch. Keep login-derived subscriptions and logout
+  cleanup. Its explicit subscription path accepts a client-supplied role and
+  user ID. Do not use those as authorization. Keep replacement offers targeted
+  to eligible recipients. The taskOffered method broadcasts to volunteers.

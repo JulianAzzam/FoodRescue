@@ -68,7 +68,7 @@ final class IncidentMapper {
 
     static TransportDetails transport(TransportRecord t) {
         return new TransportDetails(report(t.incident()), t.status(),
-                t.handover() == null ? null : handover(t.handover()));
+                t.handover() == null ? null : handover(t.handover()), t.currentAttemptId());
     }
 
     static PickupDetails pickup(HandoverInfo i) {

@@ -276,34 +276,41 @@ public class IncidentView {
                 message("No transportation reports found for this donation.");
                 return;
             }
+            TransportDetails latest = rows.getFirst();
+            if (latest.status() == ON_HOLD || latest.status() == RESERVED) {
+                latest = rows.stream().filter(IncidentView::isCurrentAttempt).findFirst().orElse(latest);
+            }
+            updateChoice(latest.status(), latest.currentAttemptId());
             if (volunteer) {
-                TransportDetails latest = rows.getFirst();
-                showOutgoing(latest.handover(), latest.status());
+                showOutgoing(isCurrentAttempt(latest) ? latest.handover() : null, latest.status());
                 if (latest.report().type() == com.foodrescue.common.enums.IncidentType.TRANSPORTATION_DELAY) {
                     outgoingSummary.setText(latest.status() + " • Delay reported: " + latest.report().description());
                 }
             } else {
-                updateChoice(rows.getFirst().status());
                 incidents.getItems().setAll(rows);
-                incidents.getSelectionModel().selectFirst();
+                incidents.setValue(latest);
             }
             message(success);
         });
     }
 
-    private void updateChoice(DonationStatus state) {
+    private static boolean isCurrentAttempt(TransportDetails details) {
+        return details != null && details.handover() != null
+                && details.handover().id().equals(details.currentAttemptId());
+    }
+
+    private void updateChoice(DonationStatus state, UUID attemptId) {
         DonationChoice selected = donation.getValue();
-        if (selected == null || selected.status() == state) return;
+        if (selected == null || (selected.status() == state && java.util.Objects.equals(selected.attemptId(), attemptId))) return;
         int index = donation.getItems().indexOf(selected);
         if (index >= 0) {
-            DonationChoice updated = new DonationChoice(selected.id(), state, selected.food(), selected.pickup(), selected.attemptId(), selected.storage());
+            DonationChoice updated = new DonationChoice(selected.id(), state, selected.food(), selected.pickup(), attemptId, selected.storage());
             donation.getItems().set(index, updated);
             donation.setValue(updated);
         }
     }
 
     private void showOutgoing(Handover h, DonationStatus state) {
-        updateChoice(state);
         outgoing = h;
         reportTransport.setDisable(state != IN_TRANSIT && state != RESERVED);
         outgoingSummary.setText(state + "  •  " + handoverText(h));
@@ -374,7 +381,7 @@ public class IncidentView {
                 default -> "Donation status: " + state;
             };
             if (volunteer) {
-                updateChoice(state);
+                updateChoice(state, target);
                 confirmOutgoing.setDisable(true);
                 reportTransport.setDisable(state != IN_TRANSIT && state != RESERVED);
                 outgoingSummary.setText(result);
@@ -402,7 +409,7 @@ public class IncidentView {
     private void showProgress(TransportDetails d) {
         clearCandidates();
         Handover h = d == null ? null : d.handover();
-        boolean active = h != null && h.withdrawnAt() == null
+        boolean active = isCurrentAttempt(d) && h.withdrawnAt() == null
                 && d.status() == (h.beforePickup() ? RESERVED : ON_HOLD)
                 && (h.outgoingConfirmedAt() == null || h.replacementConfirmedAt() == null);
         withdraw.setDisable(!active || h.beforePickup() || h.replacementId() == null);
