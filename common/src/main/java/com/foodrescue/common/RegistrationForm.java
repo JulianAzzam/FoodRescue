@@ -47,5 +47,34 @@ public class RegistrationForm implements Serializable {
     public void setOrganizationCode(String organizationCode) { this.organizationCode = organizationCode; }
     public LocalDateTime getSubmittedAt() { return submittedAt; }
     public void setSubmittedAt(LocalDateTime submittedAt) { this.submittedAt = submittedAt; }
-    public boolean validate() { throw new UnsupportedOperationException("Not implemented"); }
+    public boolean validate() {
+        if (email == null || email.isBlank() || !email.contains("@")) {
+            return false;
+        }
+
+        if (password == null || password.isBlank()) {
+            return false;
+        }
+
+        if (name == null || name.isBlank()) {
+            return false;
+        }
+
+        if (phoneNumber == null || phoneNumber.isBlank()) {
+            return false;
+        }
+
+        if (address == null) {
+            return false;
+        }
+
+        if (requestedRole == null) {
+            return false;
+        }
+
+        return switch (requestedRole) {
+            case "RESTAURANT", "ORGANIZATION", "VOLUNTEER" -> true;
+            default -> false;
+        };
+    }
 }
