@@ -1,5 +1,4 @@
 package com.foodrescue.client;
-
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -9,8 +8,11 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
-
 import java.io.IOException;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Parent;
+import com.foodrescue.client.views.LoginView;
+import com.foodrescue.common.communication.LoginResponse;
 
 public class ClientApp extends Application {
     private final TextField host = new TextField(System.getenv().getOrDefault("SERVER_HOST", "localhost"));
@@ -19,9 +21,13 @@ public class ClientApp extends Application {
     private final Label status = new Label("Enter the server host and port.");
     private FoodRescueClient client;
     private volatile boolean stopped;
+    private Stage stage;
+    private Scene connectionScene;
+    private LoginResponse currentSession;
 
     @Override
     public void start(Stage stage) {
+        this.stage = stage;
         Label title = new Label("Connect to FoodRescue");
         title.setStyle("-fx-font-size: 24; -fx-font-weight: bold;");
         host.setPromptText("Server host");
@@ -36,7 +42,8 @@ public class ClientApp extends Application {
         form.setPadding(new Insets(28));
         form.setStyle("-fx-font-family: 'Segoe UI'; -fx-font-size: 14; -fx-background-color: #f6f8f6;");
         stage.setTitle("FoodRescue — Server connection");
-        stage.setScene(new Scene(form, 400, 360));
+        connectionScene = new Scene(form, 400, 360);
+        stage.setScene(connectionScene);
         stage.setResizable(false);
         stage.show();
     }
@@ -90,6 +97,8 @@ public class ClientApp extends Application {
                         connect.setText("Disconnect");
                         connect.setDisable(false);
                         status.setText("Connected to " + serverHost + ":" + serverPort);
+
+                        showLoginView();
                     }
                 });
             } catch (IOException failure) {
@@ -108,6 +117,9 @@ public class ClientApp extends Application {
                 connect.setText("Connect");
                 connect.setDisable(false);
                 status.setText(message);
+                stage.setTitle("FoodRescue — Server connection");
+                stage.setScene(connectionScene);
+                clearSession();
             }
         });
     }
@@ -134,6 +146,41 @@ public class ClientApp extends Application {
         Thread worker = new Thread(operation, "foodrescue-connection");
         worker.setDaemon(true);
         worker.start();
+    }
+
+    public void showLoginView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/login-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            LoginView controller = loader.getController();
+            controller.setApp(this);
+
+            stage.setTitle("FoodRescue — Login");
+            stage.setScene(new Scene(root, 400, 400));
+
+        } catch (IOException failure) {
+            status.setText("Could not load the login screen.");
+        }
+    }
+
+    public FoodRescueClient getClient() {
+        return client;
+    }
+
+    public LoginResponse getCurrentSession() {
+        return currentSession;
+    }
+
+    public void setCurrentSession(LoginResponse session) {
+        this.currentSession = session;
+    }
+
+    public void clearSession() {
+        this.currentSession = null;
     }
 
     public static void main(String[] args) {
