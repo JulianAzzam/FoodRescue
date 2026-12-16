@@ -2,7 +2,7 @@ import com.foodrescue.common.communication.Request;
 import com.foodrescue.common.communication.Response;
 import ocsf.server.AbstractServer;
 import ocsf.server.ConnectionToClient;
-
+import com.foodrescue.server.persistence.DatabaseAdapter;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -138,7 +138,14 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
     }
 
     public static void main(String[] args) throws IOException {
+        LOGGER.log(System.Logger.Level.INFO, "Initializing database...");
+
+        DatabaseAdapter.getInstance();
+
+        LOGGER.log(System.Logger.Level.INFO, "Database initialized successfully.");
+
         FoodRescueServer server = new FoodRescueServer();
+
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             try {
                 server.shutdown();
@@ -146,9 +153,11 @@ public class FoodRescueServer extends AbstractServer implements AutoCloseable {
                 LOGGER.log(System.Logger.Level.ERROR, "Server shutdown failed.");
             }
         }, "foodrescue-server-shutdown"));
+
         try {
             server.listen();
-            System.out.println("FoodRescue server listening on " + server.host + ":" + server.getPort());
+            System.out.println("FoodRescue server listening on "
+                    + server.host + ":" + server.getPort());
         } catch (IOException failure) {
             try {
                 server.shutdown();

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<VBox xmlns="http://javafx.com/javafx/21"
+      xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.foodrescue.client.views.DashboardView"
+      prefWidth="800"
+      prefHeight="500"
+      spacing="20"
+      style="-fx-font-family: 'Segoe UI';
+             -fx-font-size: 14;
+             -fx-background-color: #f6f8f6;">
+
+    <padding>
+        <Insets top="24" right="28" bottom="24" left="28"/>
+    </padding>
+
+    <HBox alignment="CENTER_LEFT" spacing="10">
+
+        <Label text="FoodRescue"
+               style="-fx-font-size: 26;
+                      -fx-font-weight: bold;
+                      -fx-text-fill: #23764b;"/>
+
+        <Region HBox.hgrow="ALWAYS"/>
+
+        <Button text="Logout"
+                onAction="#handleLogout"
+                style="-fx-padding: 8 20;"/>
+
+    </HBox>
+
+    <Label fx:id="dashboardTitle"
+           style="-fx-font-size: 20;
+                  -fx-font-weight: bold;"/>
+
+    <Separator/>
+
+    <Label fx:id="welcomeLabel"
+           style="-fx-font-size: 18;"/>
+
+    <Label fx:id="roleLabel"/>
+
+    <VBox fx:id="actionsContainer"
+          spacing="12"
+          VBox.vgrow="ALWAYS"/>
+
+</VBox>
