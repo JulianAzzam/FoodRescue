@@ -14,6 +14,7 @@ import javafx.scene.Parent;
 import com.foodrescue.client.views.LoginView;
 import com.foodrescue.common.communication.LoginResponse;
 import com.foodrescue.client.views.RegistrationView;
+import com.foodrescue.client.views.AdminView;
 
 public class ClientApp extends Application {
     private final TextField host = new TextField(System.getenv().getOrDefault("SERVER_HOST", "localhost"));
@@ -184,6 +185,26 @@ public class ClientApp extends Application {
 
         } catch (IOException failure) {
             status.setText("Could not load the registration screen.");
+        }
+    }
+
+    public void showAdminView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/admin-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            AdminView controller = loader.getController();
+            controller.setApp(this);
+
+            stage.setTitle("FoodRescue — Administrator Dashboard");
+            stage.setScene(new Scene(root, 900, 550));
+            controller.handleRefresh();
+
+        } catch (IOException failure) {
+            status.setText("Could not load the administrator dashboard.");
         }
     }
 

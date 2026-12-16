@@ -1,5 +1,6 @@
 package com.foodrescue.client.views;
 
+import com.foodrescue.common.enums.UserRole;
 import javafx.fxml.FXML;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
@@ -78,8 +79,11 @@ public class LoginView {
         }
 
         app.setCurrentSession(login);
-
         passwordField.clear();
+        if (login.getRole() == UserRole.ADMIN) {
+            app.showAdminView();
+            return;
+        }
 
         statusLabel.setText(
                 "Welcome, " + login.getName() + " (" + login.getRole() + ")"
