@@ -6,7 +6,7 @@ import com.foodrescue.common.communication.RequestType;
 import com.foodrescue.common.communication.Response;
 import com.foodrescue.common.communication.LoginRequest;
 import com.foodrescue.common.communication.LoginResponse;
-import com.foodrescue.common.enums.UserRole;
+
 
 import javafx.application.Platform;
 import javafx.fxml.FXML;
@@ -88,21 +88,6 @@ public class LoginView {
         app.setCurrentSession(login);
         passwordField.clear();
 
-        if (login.getRole() == UserRole.ADMIN) {
-            app.showAdminView();
-            return;
-        }
-
-        statusLabel.setText(
-                "Welcome, " + login.getName() + " (" + login.getRole() + ")"
-        );
-
-        emailField.setDisable(true);
-        passwordField.setDisable(true);
-        registerButton.setDisable(true);
-
-        loginButton.setText("Logout");
-        loginButton.setOnAction(event -> app.logout());
-        loginButton.setDisable(false);
+        app.showAuthenticatedView();
     }
 }

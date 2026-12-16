@@ -18,8 +18,9 @@ import com.foodrescue.client.views.AdminView;
 import com.foodrescue.common.communication.AuthenticatedPayload;
 import com.foodrescue.common.communication.Request;
 import com.foodrescue.common.communication.RequestType;
-import javafx.application.Platform;
 import javafx.scene.control.Alert;
+import com.foodrescue.client.views.DashboardView;
+import com.foodrescue.common.enums.UserRole;
 
 public class ClientApp extends Application {
     private final TextField host = new TextField(System.getenv().getOrDefault("SERVER_HOST", "localhost"));
@@ -210,6 +211,39 @@ public class ClientApp extends Application {
 
         } catch (IOException failure) {
             status.setText("Could not load the administrator dashboard.");
+        }
+    }
+    public void showDashboardView() {
+        try {
+            FXMLLoader loader = new FXMLLoader(
+                    ClientApp.class.getResource("/dashboard-view.fxml")
+            );
+
+            Parent root = loader.load();
+
+            DashboardView controller = loader.getController();
+            controller.setApp(this);
+
+            stage.setTitle("FoodRescue — Dashboard");
+            stage.setScene(new Scene(root, 800, 500));
+            controller.populateDashboard();
+
+        } catch (IOException failure) {
+            status.setText("Could not load the dashboard.");
+        }
+    }
+
+    public void showAuthenticatedView() {
+        if (currentSession == null) {
+            showLoginView();
+            return;
+        }
+
+        switch (currentSession.getRole()) {
+            case ADMIN -> showAdminView();
+
+            case RESTAURANT, ORGANIZATION, VOLUNTEER ->
+                    showDashboardView();
         }
     }
 
