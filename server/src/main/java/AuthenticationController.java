@@ -169,14 +169,7 @@ public class AuthenticationController {
                     AccountStatus.IN_PROGRESS,
                     null,
                     null,
-                    new OrganizationPreferences(
-                            new ArrayList<>(),
-                            new ArrayList<>(),
-                            false,
-                            false,
-                            50.0,
-                            new ArrayList<>()
-                    ),
+                    OrganizationPreferences.unrestricted(),
                     UUID.randomUUID().toString(),
                     new ArrayList<>()
             );

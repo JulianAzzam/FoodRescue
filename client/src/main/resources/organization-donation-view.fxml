@@ -19,7 +19,6 @@
     <VBox spacing="14" VBox.vgrow="ALWAYS" style="-fx-padding: 18 22;">
         <VBox fx:id="filters" spacing="10" style="$cardStyle">
             <HBox spacing="10" alignment="CENTER_LEFT">
-                <ComboBox fx:id="mode" prefWidth="200"/>
                 <Label text="Sort by"/>
                 <ComboBox fx:id="sort" prefWidth="166"/>
                 <CheckBox fx:id="descending" text="Descending"/>

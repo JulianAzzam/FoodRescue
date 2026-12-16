@@ -594,8 +594,8 @@ the window discards the sample data. No MySQL credentials are needed.
    latest pickup and a later consumption deadline.
 2. Enter a delivery duration in minutes, complete the food and storage fields
    and select **Publish donation**.
-3. Switch to **Organization**. Use **All available** and **Apply / Refresh**
-   to see mismatches. Filter by **Dessert** to see the sample nut restriction.
+3. Switch to **Organization** to browse all available donations. Filter by
+   **Dessert** and select **Apply / Refresh** to find the sample apple tart.
 4. To run the optional JavaFX integration check, pass `--check` to
    `DonationDemo` on a desktop with JavaFX support. Look for
    `Donation UI check passed`. This is separate from the Maven unit tests.
@@ -605,13 +605,13 @@ the window discards the sample data. No MySQL credentials are needed.
 Connect ClientApp to the server and sign in with an approved account.
 Use **Back to dashboard** to switch screens and **Refresh** to see other users' actions.
 
-- Restaurants use **Manage my menu**, then **Create donation**. Choose a custom
-  pickup location if the account has no saved coordinates. Open **Deliveries**
+- Restaurants use **Manage my menu**, then **Create donation**. Pickup details are
+  optional. A custom address or landmark overrides the saved pickup point or registration address. Open **Deliveries**
   to offer delivery to an organization or confirm departure and arrival.
 - Organizations use **Find donations** to reserve an eligible donation.
   **Reservations and deliveries** lists offers and reservations. Assign an approved
   member, accept restaurant delivery, cancel before pickup, or confirm receipt.
-  The organization needs dietary preferences and storage information for eligibility.
+  Missing preferences or storage do not block claims. Configured dietary and storage restrictions still apply.
 - Volunteers use **Deliveries** to accept open assignments and confirm pickup
   and arrival for their assigned donations.
 

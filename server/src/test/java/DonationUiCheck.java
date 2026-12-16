@@ -1,10 +1,10 @@
 import com.foodrescue.client.ClientApp;
 import javafx.application.Platform;
-import javafx.stage.Stage;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -73,30 +73,26 @@ final class DonationUiCheck {
             assertTrue(button.isDisabled());
             return null;
         });
-        await("publication", () -> ((Label) form.lookup("#status")).getText().startsWith("Published"));
+        await("publication without a pickup address",
+                () -> ((Label) form.lookup("#status")).getText().startsWith("Published"));
         var results = fx(() -> {
             tabs.getSelectionModel().selectLast();
             tabs.applyCss();
             tabs.layout();
             return (TableView<?>) org.lookup("#results");
         });
-        await("three matching donations", () -> results.getItems().size() == 3);
+        await("four available donations on opening discovery", () -> results.getItems().size() == 4);
         await("published details", () -> org.lookup("#details").lookupAll(".label").stream()
                 .anyMatch(node -> ((Label) node).getText().equals("Kept refrigerated")));
         fx(() -> {
-            ((ComboBox<?>) org.lookup("#mode")).getSelectionModel().selectLast();
-            ((Button) org.lookup("#search")).fire();
-            return null;
-        });
-        await("four available donations", () -> results.getItems().size() == 4);
-        fx(() -> {
+            assertNull(org.lookup("#mode"));
             fill(org, "category", "Dessert");
             ((Button) org.lookup("#search")).fire();
             return null;
         });
-        await("allergen warning", () -> results.getItems().size() == 1 && org.lookup("#details")
-                .lookupAll(".label").stream().anyMatch(node -> ((Label) node).getText().contains("Excluded allergen: Nuts")));
-        assertTrue(fx(() -> button(org, "Request an open volunteer") == null));
+        await("dessert details without a preset allergen restriction", () -> results.getItems().size() == 1
+                && org.lookup("#details").lookupAll(".label").stream()
+                        .anyMatch(node -> ((Label) node).getText().equals("Allergens: Nuts")));
         checkNavigation(port);
         System.out.println("Donation UI check passed");
     }
@@ -118,8 +114,9 @@ final class DonationUiCheck {
     private static void login(Stage stage, String email) throws Exception {
         await("login screen", () -> stage.getScene().lookup("#emailField") != null);
         fx(() -> {
-            fill(stage.getScene().getRoot(), "emailField", email);
-            fill(stage.getScene().getRoot(), "passwordField", DonationTestSession.PASSWORD);
+            Node root = stage.getScene().getRoot();
+            fill(root, "emailField", email);
+            fill(root, "passwordField", DonationTestSession.PASSWORD);
             return null;
         });
         click(stage, "Login");
@@ -130,9 +127,13 @@ final class DonationUiCheck {
         var stage = fx(() -> {
             var window = new Stage();
             app.start(window);
-            for (Node node : window.getScene().getRoot().lookupAll(".text-field")) {
-                TextField field = (TextField) node;
-                field.setText(field.getPromptText().equals("Server port") ? Integer.toString(port) : "127.0.0.1");
+            Node root = window.getScene().getRoot();
+            assertTrue(root.lookupAll(".label").stream()
+                    .noneMatch(node -> node instanceof Label label && label.getText().contains("Development access")));
+            assertEquals(2, root.lookupAll(".text-field").size());
+            for (Node node : root.lookupAll(".text-field")) {
+                var field = (TextField) node;
+                field.setText("Server port".equals(field.getPromptText()) ? Integer.toString(port) : "127.0.0.1");
             }
             return window;
         });
@@ -142,9 +143,28 @@ final class DonationUiCheck {
             click(stage, "Back to Login");
             login(stage, "cafe@example.org");
             click(stage, "Manage my menu");
+            await("saved menu items", () -> stage.getScene().lookup("#menuTable") instanceof TableView<?> table
+                    && table.getItems().size() == 3);
+            fx(() -> {
+                Node root = stage.getScene().getRoot();
+                fill(root, "nameField", "Carrot stew");
+                fill(root, "categoryField", "Main course");
+                return null;
+            });
+            click(stage, "Add");
+            await("new menu item saved", () -> stage.getScene().lookup("#menuTable") instanceof TableView<?> table
+                    && table.getItems().size() == 4);
             click(stage, "Back to dashboard");
+
             click(stage, "Create donation");
-            await("menu for donation", () -> !stage.getScene().lookup("#publish").isDisabled());
+            await("restaurant menu", () -> stage.getScene().lookup("#publish") instanceof Button publish
+                    && !publish.isDisabled());
+            click(stage, "Reload menu");
+            await("new item in the reloaded donation menu", () ->
+                    stage.getScene().lookup("#menuRows") instanceof VBox rows
+                            && !rows.isDisabled()
+                            && rows.lookupAll(".check-box").stream().anyMatch(node ->
+                                    node instanceof CheckBox dish && "Carrot stew".equals(dish.getText())));
             click(stage, "Back to dashboard");
             click(stage, "Deliveries");
             click(stage, "Back to dashboard");
@@ -152,6 +172,8 @@ final class DonationUiCheck {
 
             login(stage, "org@example.org");
             click(stage, "Find donations");
+            await("organization discovery results", () -> stage.getScene().lookup("#results") instanceof TableView<?> table
+                    && !table.getItems().isEmpty());
             click(stage, "Request an open volunteer");
             await("reservation", () -> ((Label) stage.getScene().lookup("#status"))
                     .getText().startsWith("Reservation started"));
@@ -174,6 +196,8 @@ final class DonationUiCheck {
             click(stage, "Reservations and deliveries");
             click(stage, "Confirm receipt");
             awaitStatus(stage, "DELIVERED");
+            click(stage, "Back to dashboard");
+            click(stage, "Logout");
         } finally {
             fx(() -> {
                 app.stop();

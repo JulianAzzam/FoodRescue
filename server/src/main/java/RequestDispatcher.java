@@ -234,7 +234,6 @@ public class RequestDispatcher {
                             + request.getRequestId(),
                     failure
             );
-
             return Response.failure(
                     request.getRequestId(),
                     "Request could not be completed."
@@ -265,24 +264,24 @@ public class RequestDispatcher {
 
         return switch (request.getType()) {
             case GET_DONATION_MENU -> {
-                if (!actor.equals(requireData(payload, UUID.class))) throw new SecurityException();
+                requireDonationAccount(actor, requireData(payload, UUID.class));
                 yield donations.getDonationMenu(actor);
             }
             case CREATE_DONATION -> {
                 var draft = requireData(payload, CreateDonationRequest.class);
-                if (!actor.equals(draft.restaurantId())) throw new SecurityException();
+                requireDonationAccount(actor, draft.restaurantId());
                 yield DonationMapper.details(donations.createDonation(DonationMapper.draft(draft)));
             }
             case GET_DONATION -> {
                 var donation = donations.getDonation(requireData(payload, UUID.class));
-                if (donation.getOrganizationId() != null && !actor.equals(donation.getOrganizationId())) {
-                    throw new SecurityException();
+                if (donation.getOrganizationId() != null) {
+                    requireDonationAccount(actor, donation.getOrganizationId());
                 }
                 yield DonationMapper.details(donation);
             }
             case GET_DONATIONS -> {
                 var search = requireData(payload, DonationSearch.class);
-                if (!actor.equals(search.organizationId())) throw new SecurityException();
+                requireDonationAccount(actor, search.organizationId());
                 yield donations.discoverDonations(search);
             }
             case REQUEST_DIRECT_RESERVATION -> donations.claimDonation(requireData(payload, UUID.class),
@@ -313,6 +312,12 @@ public class RequestDispatcher {
             }
             default -> throw new IllegalArgumentException();
         };
+    }
+
+    private static void requireDonationAccount(UUID actor, UUID accountId) {
+        if (!actor.equals(accountId)) {
+            throw new SecurityException();
+        }
     }
 
     private static UUID requireId(Request request) {

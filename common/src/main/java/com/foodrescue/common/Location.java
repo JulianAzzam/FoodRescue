@@ -12,8 +12,8 @@ import java.time.Duration;
 public class Location {
     protected Location() { }
 
-    private double latitude;
-    private double longitude;
+    private Double latitude;
+    private Double longitude;
     @Embedded
     private Address address;
     private String label;
@@ -25,9 +25,16 @@ public class Location {
         this.label = label;
     }
 
-    public double getLatitude() { return latitude; }
+    public static Location addressOnly(Address address, String label) {
+        Location result = new Location();
+        result.address = address;
+        result.label = label;
+        return result;
+    }
+
+    public double getLatitude() { return latitude == null ? Double.NaN : latitude; }
     public void setLatitude(double latitude) { this.latitude = latitude; }
-    public double getLongitude() { return longitude; }
+    public double getLongitude() { return longitude == null ? Double.NaN : longitude; }
     public void setLongitude(double longitude) { this.longitude = longitude; }
     public Address getAddress() { return address; }
     public void setAddress(Address address) { this.address = address; }
@@ -46,6 +53,6 @@ public class Location {
     }
 
     public boolean hasValidCoordinates() {
-        return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+        return latitude != null && longitude != null && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
     }
 }

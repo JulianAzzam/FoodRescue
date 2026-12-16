@@ -3,11 +3,11 @@ import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import com.foodrescue.client.views.TransportDonationView;
-import javafx.scene.layout.BorderPane;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import com.foodrescue.client.views.DonationViews;
@@ -61,18 +61,20 @@ public class ClientApp extends Application {
     }
 
     public void showDonations(boolean deliveries) {
-        if (currentSession == null) {
+        LoginResponse session = currentSession;
+        if (session == null) {
             showLoginView();
             return;
         }
-        var api = new DonationClient(client, currentSession.getSessionId());
+        if (client == null || !client.isConnected()) return;
+
+        var api = new DonationClient(client, session.getSessionId());
         try {
-            Parent content = deliveries ? new TransportDonationView(api, currentSession.getRole())
-                    : switch (currentSession.getRole()) {
-                        case RESTAURANT -> DonationViews.restaurant(api, currentSession.getUserId());
-                        case ORGANIZATION -> DonationViews.organization(api, currentSession.getUserId());
-                        default -> throw new IllegalStateException("No donation form for this account.");
-                    };
+            Parent content = deliveries ? new TransportDonationView(api, session.getRole()) : switch (session.getRole()) {
+                case RESTAURANT -> DonationViews.restaurant(api, session.getUserId());
+                case ORGANIZATION -> DonationViews.organization(api, session.getUserId());
+                default -> throw new IllegalStateException("No donation screen for this account.");
+            };
             Button back = new Button("Back to dashboard");
             back.setOnAction(event -> showAuthenticatedView());
             BorderPane root = new BorderPane(content);
@@ -83,7 +85,9 @@ public class ClientApp extends Application {
             stage.centerOnScreen();
         } catch (IOException failure) {
             System.getLogger(ClientApp.class.getName()).log(System.Logger.Level.ERROR, "FXML load failed", failure);
-            new Alert(Alert.AlertType.ERROR, "Could not load the donation screen.").showAndWait();
+            Alert alert = new Alert(Alert.AlertType.ERROR, "Could not load the donation screen.");
+            alert.initOwner(stage);
+            alert.showAndWait();
         }
     }
 

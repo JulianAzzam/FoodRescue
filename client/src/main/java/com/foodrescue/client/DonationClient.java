@@ -14,8 +14,8 @@ public final class DonationClient {
     private final UUID sessionId;
 
     public DonationClient(FoodRescueClient connection, UUID sessionId) {
-        this.sessionId = Objects.requireNonNull(sessionId);
         this.connection = Objects.requireNonNull(connection);
+        this.sessionId = Objects.requireNonNull(sessionId);
     }
 
     public CompletableFuture<List<DonationMenuItem>> menu(UUID restaurantId) {
@@ -97,9 +97,15 @@ public final class DonationClient {
 
     private CompletableFuture<Serializable> send(RequestType type, Serializable payload) {
         return action(type, payload).thenApply(response -> {
-            if (!response.isSuccess()) throw new IllegalArgumentException(response.getError());
+            if (!response.isSuccess()) throw new RequestRejectedException(response.getError());
             if (response.getPayload() == null) throw new IllegalStateException("Missing donation response");
             return response.getPayload();
         });
+    }
+
+    public static final class RequestRejectedException extends IllegalArgumentException {
+        private RequestRejectedException(String message) {
+            super(message);
+        }
     }
 }

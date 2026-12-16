@@ -36,25 +36,27 @@ public final class DonationDemo {
     }
 
     public static void main(String[] args) throws Exception {
+        boolean runCheck = List.of(args).contains("--check");
         try (var db = isolatedDatabase()) {
             var now = LocalDateTime.now().withNano(0);
+            var samplePickup = new Location(32.8, 34.99, null, "Carmel Cafe");
             var menu = new Menu(List.of(
                     new MenuItem(null, "Lentil soup", true, true, List.of(), List.of("Lentils", "Onions"), "Soup"),
                     new MenuItem(null, "Wholegrain rolls", true, true, List.of("Wheat"), List.of("Flour", "Yeast"), "Bakery"),
                     new MenuItem(null, "Apple tart", true, true, List.of("Nuts"), List.of("Apples", "Almonds"), "Dessert")
             ), true, true);
             var restaurant = db.create(new Restaurant(null, "cafe@example.org", DonationTestSession.HASH, "Carmel Cafe", now, now,
-                    null, null, AccountStatus.ACCEPTED, new Location(32.8, 34.99, null, "Carmel Cafe"), menu));
+                    null, null, AccountStatus.ACCEPTED, runCheck ? null : samplePickup, menu));
             var org = db.create(new Organization(null, "org@example.org", DonationTestSession.HASH, "Haifa Pantry", now, now,
                     null, null, AccountStatus.ACCEPTED, new Location(32.81, 34.99, null, "Haifa Pantry"),
-                    new Storage(null, 80, 5, true, false, 4),
-                    new OrganizationPreferences(List.of("Soup", "Bakery"), List.of("Nuts"), false, false, 10, null),
+                    null, null,
                     null, new ArrayList<>()));
             db.create(new Volunteer(null, "driver@example.org", DonationTestSession.HASH, "Sam",
                     now, now, null, null, AccountStatus.ACCEPTED, null, null));
             var controller = new DonationController(() -> db);
             for (int i = 0; i < menu.getItems().size(); i++) {
                 var draft = Donation.draft(restaurant.getId());
+                draft.setPickupLocation(samplePickup);
                 draft.addItem(DonationItem.selection(menu.getItems().get(i).getId(), 6 + i * 2, 0.25));
                 draft.setLatestPickupAt(now.plusHours(i + 2));
                 draft.setExpiresAt(now.plusHours(i + 5));
@@ -86,7 +88,7 @@ public final class DonationDemo {
                                 if (after.intValue() == 1) ((javafx.scene.control.Button) reader.lookup("#search")).fire();
                             });
                             var scene = new Scene(tabs, 1050, 720);
-                            if (!List.of(args).contains("--check")) {
+                            if (!runCheck) {
                                 Stage window = new Stage();
                                 window.setTitle("FoodRescue • Sample accounts • Temporary data");
                                 window.setScene(scene);
@@ -99,7 +101,7 @@ public final class DonationDemo {
                         });
                         Platform.runLater(task);
                         TabPane tabs = task.get(20, TimeUnit.SECONDS);
-                        if (List.of(args).contains("--check")) DonationUiCheck.run(tabs, server.getPort());
+                        if (runCheck) DonationUiCheck.run(tabs, server.getPort());
                         else closed.await();
                     } finally {
                         Platform.exit();

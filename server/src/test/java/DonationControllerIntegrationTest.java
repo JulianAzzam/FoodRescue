@@ -1,3 +1,4 @@
+import com.foodrescue.client.DonationClient;
 import com.foodrescue.client.FoodRescueClient;
 import com.foodrescue.common.*;
 import com.foodrescue.common.communication.AuthenticatedPayload;
@@ -142,7 +143,7 @@ class DonationControllerIntegrationTest {
     @Test
     @Timeout(30)
     void restaurantPublishesAndAnotherClientDiscoversAndReadsSnapshot() throws Exception {
-        UUID organization = approved();
+        UUID organization = organization(AccountStatus.ACCEPTED, OrganizationPreferences.unrestricted(), null).getId();
         try (var server = startServer();
              var restaurant = new FoodRescueClient("127.0.0.1", server.getPort());
              var charity = new FoodRescueClient("127.0.0.1", server.getPort())) {
@@ -176,6 +177,8 @@ class DonationControllerIntegrationTest {
             assertEquals("Kept sealed", details.handlingDeclaration());
             assertTrue(details.bringContainers());
             assertFalse(details.returnContainers());
+            var otherOrganization = new DonationSearch(approved(), Mode.ALL);
+            assertThrows(ExecutionException.class, () -> reader.discover(otherOrganization).get(5, TimeUnit.SECONDS));
             assertThrows(ExecutionException.class, () -> publisher.menu(UUID.randomUUID()).get(5, TimeUnit.SECONDS));
             assertThrows(ExecutionException.class, () -> reader.create(publication(itemId, 1, null)).get(5, TimeUnit.SECONDS));
             assertFalse(publisher.requestOpenReservation(saved.donationId()).get(5, TimeUnit.SECONDS).isSuccess());
@@ -189,17 +192,21 @@ class DonationControllerIntegrationTest {
     @Test
     @Timeout(30)
     void badMessagesAreCorrelatedAndDoNotBreakTheSocketOrPersistData() throws Exception {
-        UUID blocked = restaurant(AccountStatus.BLOCKED).getId();
+        UUID otherRestaurant = restaurant(AccountStatus.ACCEPTED).getId();
         try (var server = startServer(); var client = new FoodRescueClient("127.0.0.1", server.getPort())) {
             client.connect();
             UUID token = DonationTestSession.login(client, owner.getEmail());
-            for (var request : List.of(
-                    new Request(RequestType.CREATE_DONATION, "wrong type"),
-                    new Request(RequestType.CREATE_DONATION, publication(itemId, 0, null)),
-                    new Request(RequestType.CREATE_DONATION, publication(UUID.randomUUID(), 1, null)),
-                    new Request(RequestType.GET_DONATION, UUID.randomUUID()),
-                    new Request(RequestType.GET_DONATIONS, new DonationSearch(owner.getId(), Mode.ALL)),
-                    new Request(RequestType.GET_DONATION_MENU, blocked))) {
+            String permissionError = "You do not have permission to perform this operation.";
+            for (var testCase : List.of(
+                    Map.entry(new Request(RequestType.CREATE_DONATION, "wrong type"), "Invalid request payload."),
+                    Map.entry(new Request(RequestType.CREATE_DONATION, publication(itemId, 0, null)), "Quantity must be positive"),
+                    Map.entry(new Request(RequestType.CREATE_DONATION, publication(UUID.randomUUID(), 1, null)),
+                            "Duplicate item or item outside the restaurant menu"),
+                    Map.entry(new Request(RequestType.GET_DONATION, UUID.randomUUID()), permissionError),
+                    Map.entry(new Request(RequestType.GET_DONATIONS, new DonationSearch(owner.getId(), Mode.ALL)),
+                            permissionError),
+                    Map.entry(new Request(RequestType.GET_DONATION_MENU, otherRestaurant), permissionError))) {
+                var request = testCase.getKey();
                 var response = client.send(request).get(5, TimeUnit.SECONDS);
                 assertEquals(request.getRequestId(), response.getRequestId());
                 assertFalse(response.isSuccess());
@@ -213,8 +220,9 @@ class DonationControllerIntegrationTest {
                 assertEquals(signed.getRequestId(), rejected.getRequestId());
                 assertFalse(rejected.isSuccess());
                 assertNull(rejected.getPayload());
+                assertEquals(testCase.getValue(), rejected.getError());
             }
-            var api = new com.foodrescue.client.DonationClient(client, token);
+            var api = new DonationClient(client, token);
             assertThrows(ExecutionException.class, () -> api.details(UUID.randomUUID()).get(5, TimeUnit.SECONDS));
             assertTrue(database.readAll(Donation.class).isEmpty());
             assertTrue(database.readAll(DonationItem.class).isEmpty());
@@ -230,6 +238,38 @@ class DonationControllerIntegrationTest {
         assertThrows(IllegalArgumentException.class, () -> controller.createDonation(draft));
         assertEquals(donations, database.readAll(Donation.class).size());
         assertEquals(items, database.readAll(DonationItem.class).size());
+    }
+
+    @Test
+    @Timeout(30)
+    void restaurantCanPublishAndOrganizationCanFindDonationsWithAddressOnlyPickup() throws Exception {
+        database.execute(em -> {
+            Restaurant restaurant = em.find(Restaurant.class, owner.getId());
+            restaurant.setLocation(null);
+            restaurant.setAddress(new Address("1 Main", "Haifa", null, null, "Israel"));
+            return null;
+        });
+
+        UUID organization = approved();
+        try (var server = startServer();
+             var connection = new FoodRescueClient("127.0.0.1", server.getPort());
+             var charity = new FoodRescueClient("127.0.0.1", server.getPort())) {
+            connection.connect();
+            charity.connect();
+            var publisher = DonationTestSession.client(connection, owner.getEmail());
+            var reader = DonationTestSession.client(charity, database.read(Organization.class, organization).getEmail());
+            var registered = publisher.create(publication(itemId, 1, null)).get(5, TimeUnit.SECONDS);
+            assertEquals("1 Main", registered.pickup().street());
+            assertFalse(registered.pickup().hasCoordinates());
+
+            var pickup = PickupLocation.addressOnly("Side door");
+            var saved = publisher.create(publication(itemId, 1, pickup)).get(5, TimeUnit.SECONDS);
+            assertEquals(pickup, reader.details(saved.donationId()).get(5, TimeUnit.SECONDS).pickup());
+            var results = reader.discover(new DonationSearch(organization, Mode.MATCHING)).get(5, TimeUnit.SECONDS);
+            assertEquals(2, results.size());
+            assertTrue(results.stream().allMatch(row -> row.distanceKm() == null));
+            assertEquals(List.of("1 Main", "Side door"), results.stream().map(DonationSummary::pickupLabel).sorted().toList());
+        }
     }
 
     @Test
@@ -305,12 +345,39 @@ class DonationControllerIntegrationTest {
     }
 
     @Test
-    void missingOrganizationSettingsCannotSilentlyPass() {
+    void noStorageOrPreferencesAllowsDiscoveryAndReservationWithoutPickupLocation() {
+        database.execute(em -> {
+            em.find(Restaurant.class, owner.getId()).setLocation(null);
+            return null;
+        });
         UUID org = organization(AccountStatus.ACCEPTED, null, null).getId();
-        controller.createDonation(draft);
+        UUID id = controller.createDonation(draft).getId();
+        assertNull(controller.getDonation(id).getPickupLocation());
+        for (Mode mode : Mode.values()) {
+            var row = controller.discoverDonations(new DonationSearch(org, mode)).getFirst();
+            assertEquals(id, row.donationId());
+            assertTrue(row.eligible());
+            assertNull(row.distanceKm());
+        }
+        for (var mode : List.of(AssignmentMode.ORGANIZATION_VOLUNTEER, AssignmentMode.OPEN_VOLUNTEER)) {
+            assertEquals(DonationStatus.PENDING_ASSIGNMENT, controller.claimDonation(id, org, mode).getStatus());
+            assertEquals(org, controller.getDonation(id).getOrganizationId());
+            assertEquals(DonationStatus.AVAILABLE, controller.cancelDonation(id, org).getStatus());
+        }
+        assertEquals(DonationStatus.PENDING_ASSIGNMENT,
+                controller.requestRestaurantDelivery(id, owner.getId(), org).getStatus());
+        assertEquals(DonationStatus.RESERVED, controller.acceptRestaurantDelivery(id, org).getStatus());
+    }
+
+    @Test
+    void missingStorageDoesNotOverrideExplicitDietaryRestrictions() {
+        UUID org = organization(AccountStatus.ACCEPTED,
+                new OrganizationPreferences(null, List.of("Wheat"), false, false, 0, null), null).getId();
+        UUID id = controller.createDonation(draft).getId();
         var row = controller.discoverDonations(new DonationSearch(org, Mode.ALL)).getFirst();
-        assertFalse(row.eligible());
-        assertEquals(2, row.restrictions().size());
+        assertEquals(List.of("Excluded allergen: Wheat"), row.restrictions());
+        assertThrows(IllegalArgumentException.class,
+                () -> controller.claimDonation(id, org, AssignmentMode.OPEN_VOLUNTEER));
     }
 
     @Test

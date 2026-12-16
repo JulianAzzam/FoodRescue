@@ -29,17 +29,16 @@ final class DonationDiscovery {
         List<String> restrictions = new ArrayList<>();
         List<String> preferences = new ArrayList<>();
         OrganizationPreferences profile = org.getPreferences();
-        if (profile == null) {
-            restrictions.add("Organization dietary settings unavailable");
-        } else {
+        if (profile != null) {
             restrictions.addAll(profile.dietaryRestrictions(donation));
             preferences.addAll(profile.preferenceMismatches(donation));
-            if (!profile.withinServiceArea(distance)) {
-                preferences.add(distance == null ? "Pickup distance unknown" : "Outside service area");
+            if (distance != null && !profile.withinServiceArea(distance)) {
+                preferences.add("Outside service area");
             }
         }
-        if (org.getStorage() == null) restrictions.add("Storage information unavailable");
-        else restrictions.addAll(org.getStorage().storageRestrictions(donation));
+        if (org.getStorage() != null) {
+            restrictions.addAll(org.getStorage().storageRestrictions(donation));
+        }
 
         var categories = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
         long quantity = 0;
@@ -48,7 +47,11 @@ final class DonationDiscovery {
             String category = item.getCategory();
             if (category != null && !category.isBlank()) categories.add(category.strip());
         }
-        return new DonationSummary(donation.getId(), pickup == null ? null : pickup.getLabel(), distance,
+        String pickupLabel = pickup == null ? null : pickup.getLabel();
+        if ((pickupLabel == null || pickupLabel.isBlank()) && pickup != null && pickup.getAddress() != null) {
+            pickupLabel = pickup.getAddress().getStreet();
+        }
+        return new DonationSummary(donation.getId(), pickupLabel, distance,
                 List.copyOf(categories), quantity, donation.totalWeightKg(), donation.getLatestPickupAt(),
                 donation.getExpiresAt(), restrictions, preferences);
     }

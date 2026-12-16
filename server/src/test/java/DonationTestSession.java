@@ -1,6 +1,9 @@
 import com.foodrescue.client.DonationClient;
 import com.foodrescue.client.FoodRescueClient;
-import com.foodrescue.common.communication.*;
+import com.foodrescue.common.communication.LoginRequest;
+import com.foodrescue.common.communication.LoginResponse;
+import com.foodrescue.common.communication.Request;
+import com.foodrescue.common.communication.RequestType;
 
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;

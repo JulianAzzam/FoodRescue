@@ -81,7 +81,8 @@ class RequestDispatcherTest {
         assertFalse(dispatcher.dispatch(new Request(RequestType.GET_DONATIONS, null)).isSuccess());
         var search = new DonationSearch(id, DonationSearch.Mode.MATCHING);
         received.set(null);
-        Response donations = dispatcher.dispatch(new Request(RequestType.GET_DONATIONS, new AuthenticatedPayload(session, search)));
+        Response donations = dispatcher.dispatch(new Request(RequestType.GET_DONATIONS,
+                new AuthenticatedPayload(session, search)));
         assertTrue(donations.isSuccess());
         assertEquals(List.of(), donations.getPayload());
         assertEquals("donations", called.get());
