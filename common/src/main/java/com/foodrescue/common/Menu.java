@@ -14,7 +14,7 @@ public class Menu {
     protected Menu() { }
 
     @Id
-    @Column(columnDefinition = "binary(16)")
+    @Column(columnDefinition = "char(36)")
     private UUID id = UUID.randomUUID();
 
     public UUID getId() { return id; }

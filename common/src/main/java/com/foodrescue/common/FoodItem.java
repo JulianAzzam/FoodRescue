@@ -13,7 +13,7 @@ public class FoodItem {
     protected FoodItem() { }
 
     @Id
-    @Column(columnDefinition = "binary(16)")
+    @Column(columnDefinition = "char(36)")
     private UUID id;
     private String name;
     private boolean kosher;
