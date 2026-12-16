@@ -3,7 +3,6 @@ import java.util.List;
 import java.util.UUID;
 import com.foodrescue.common.communication.RegistrationSummary;
 import com.foodrescue.common.enums.AccountStatus;
-import com.foodrescue.common.enums.UserRole;
 import com.foodrescue.server.persistence.DatabaseAdapter;
 import java.time.LocalDateTime;
 import jakarta.persistence.EntityManager;
@@ -76,24 +75,13 @@ public class AdminController {
                             user.getName(),
                             user.getPhoneNumber(),
                             user.getAddress(),
-                            getUserRole(user),
+                            Authorization.getUserRole(user),
                             user.getCreatedAt()
                     ))
                     .toList();
         });
     }
 
-    private UserRole getUserRole(User user) {
-        return switch (user) {
-            case Admin admin -> UserRole.ADMIN;
-            case Restaurant restaurant -> UserRole.RESTAURANT;
-            case Organization organization -> UserRole.ORGANIZATION;
-            case Volunteer volunteer -> UserRole.VOLUNTEER;
-            default -> throw new IllegalArgumentException(
-                    "Unknown user role."
-            );
-        };
-    }
 
     private User requirePendingUser(EntityManager entityManager, UUID userId) {
         if (userId == null) {
