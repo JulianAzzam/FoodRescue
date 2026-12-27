@@ -79,6 +79,11 @@ public class RequestDispatcher {
         );
     }
 
+    /** DEV-07 + DEV-08: lets the donation controller announce status changes. */
+    public void connectNotifications(DonationEventNotifier notifier) {
+        donations.connectNotifications(notifier);
+    }
+
     void refreshDonationDeadlines() {
         donations.refreshActiveDonationDeadlines();
     }
@@ -203,6 +208,9 @@ public class RequestDispatcher {
                     menus.removeMenuItem(restaurant.getId(), itemId);
                     yield null;
                 }
+                // Subscriptions need the client's OCSF connection, so FoodRescueServer handles them
+                // before the dispatcher is called. Reaching here means they were misrouted.
+                case SUBSCRIBE_NOTIFICATIONS, UNSUBSCRIBE_NOTIFICATIONS -> throw new IllegalArgumentException();
             };
             return Response.success(request.getRequestId(), toPayload(result));
         } catch (UnsupportedOperationException failure) {

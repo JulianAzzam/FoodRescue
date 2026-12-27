@@ -1,7 +1,11 @@
 package com.foodrescue.client;
 
+import com.foodrescue.common.communication.NotificationMessage;
+import com.foodrescue.common.communication.NotificationSubscription;
 import com.foodrescue.common.communication.Request;
+import com.foodrescue.common.communication.RequestType;
 import com.foodrescue.common.communication.Response;
+import com.foodrescue.common.communication.SubscriberRole;
 import ocsf.client.AbstractClient;
 
 import java.io.IOException;
@@ -11,11 +15,14 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 public class FoodRescueClient extends AbstractClient implements AutoCloseable {
     private final Object sendLock = new Object();
     private final ConcurrentMap<UUID, CompletableFuture<Response>> pending = new ConcurrentHashMap<>();
+    private final CopyOnWriteArrayList<Consumer<NotificationMessage>> notificationListeners = new CopyOnWriteArrayList<>();
     private boolean started;
     private boolean closed;
 
@@ -78,8 +85,37 @@ public class FoodRescueClient extends AbstractClient implements AutoCloseable {
         return response;
     }
 
+    /** Asks the server to push this user's notifications to this client (DEV-08). */
+    public CompletableFuture<Response> subscribeToNotifications(UUID userId, SubscriberRole role) {
+        return send(new Request(RequestType.SUBSCRIBE_NOTIFICATIONS, new NotificationSubscription(userId, role)));
+    }
+
+    public CompletableFuture<Response> unsubscribeFromNotifications() {
+        return send(new Request(RequestType.UNSUBSCRIBE_NOTIFICATIONS, null));
+    }
+
+    /** A screen registers here to be told when a notification arrives (e.g. to show a popup). */
+    public void addNotificationListener(Consumer<NotificationMessage> listener) {
+        notificationListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    public void removeNotificationListener(Consumer<NotificationMessage> listener) {
+        notificationListeners.remove(listener);
+    }
+
     @Override
     protected void handleMessageFromServer(Object message) {
+        // A notification is pushed by the server without a request, so it has no pending future.
+        if (message instanceof NotificationMessage notification) {
+            for (Consumer<NotificationMessage> listener : notificationListeners) {
+                try {
+                    listener.accept(notification);
+                } catch (RuntimeException ignored) {
+                    // A failing screen must not break the connection.
+                }
+            }
+            return;
+        }
         if (!(message instanceof Response response) || response.getRequestId() == null) {
             throw new IllegalArgumentException("Unexpected server message.");
         }
