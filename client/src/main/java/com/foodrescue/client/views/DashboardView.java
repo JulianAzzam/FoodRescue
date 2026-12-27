@@ -60,6 +60,7 @@ public class DashboardView {
             actionsContainer.getChildren().add(actionButton("Create donation", () -> app.showDonations(false)));
         } else if (role == UserRole.ORGANIZATION) {
             actionsContainer.getChildren().add(actionButton("Find donations", () -> app.showDonations(false)));
+            actionsContainer.getChildren().add(actionButton("Donation map", () -> app.showDonationMap()));
         }
         if (role != UserRole.ADMIN) {
             actionsContainer.getChildren().add(actionButton(

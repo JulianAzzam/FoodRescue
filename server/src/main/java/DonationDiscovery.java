@@ -51,9 +51,11 @@ final class DonationDiscovery {
         if ((pickupLabel == null || pickupLabel.isBlank()) && pickup != null && pickup.getAddress() != null) {
             pickupLabel = pickup.getAddress().getStreet();
         }
+        boolean mappable = pickup != null && pickup.hasValidCoordinates();
         return new DonationSummary(donation.getId(), pickupLabel, distance,
                 List.copyOf(categories), quantity, donation.totalWeightKg(), donation.getLatestPickupAt(),
-                donation.getExpiresAt(), restrictions, preferences);
+                donation.getExpiresAt(), restrictions, preferences,
+                mappable ? pickup.getLatitude() : null, mappable ? pickup.getLongitude() : null);
     }
 
     private static boolean accepts(DonationSearch search, DonationSummary row) {

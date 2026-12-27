@@ -91,6 +91,36 @@ public class ClientApp extends Application {
         }
     }
 
+    /** POST-04: available donations on an interactive map (organization accounts). */
+    public void showDonationMap() {
+        LoginResponse session = currentSession;
+        if (session == null) {
+            showLoginView();
+            return;
+        }
+        if (client == null || !client.isConnected()) return;
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/donation-map-view.fxml"));
+            Parent content = loader.load();
+            loader.<com.foodrescue.client.views.DonationMapView>getController()
+                    .open(new DonationClient(client, session.getSessionId()), session.getUserId());
+            Button back = new Button("Back to dashboard");
+            back.setOnAction(event -> showAuthenticatedView());
+            BorderPane root = new BorderPane(content);
+            root.setTop(back);
+            BorderPane.setMargin(back, new Insets(8, 16, 8, 16));
+            stage.setTitle("FoodRescue — Donation map");
+            stage.setScene(new Scene(root, 1100, 760));
+            stage.setResizable(true);
+            stage.centerOnScreen();
+        } catch (IOException | RuntimeException failure) {
+            System.getLogger(ClientApp.class.getName()).log(System.Logger.Level.ERROR, "Map screen failed", failure);
+            Alert alert = new Alert(Alert.AlertType.ERROR, "Could not open the donation map.");
+            alert.initOwner(stage);
+            alert.showAndWait();
+        }
+    }
+
     private void connectOrDisconnect() {
         if (client != null) {
             connect.setDisable(true);
