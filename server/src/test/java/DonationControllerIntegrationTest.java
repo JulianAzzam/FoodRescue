@@ -242,6 +242,32 @@ class DonationControllerIntegrationTest {
 
     @Test
     @Timeout(30)
+    void discoveredDonationsCarryPickupCoordinatesForTheMap() throws Exception {
+        UUID organization = approved();
+        try (var server = startServer();
+             var connection = new FoodRescueClient("127.0.0.1", server.getPort());
+             var charity = new FoodRescueClient("127.0.0.1", server.getPort())) {
+            connection.connect();
+            charity.connect();
+            var publisher = DonationTestSession.client(connection, owner.getEmail());
+            var reader = DonationTestSession.client(charity, database.read(Organization.class, organization).getEmail());
+            var pickup = new PickupLocation(32.7940, 34.9896, "Back door", "1 Main", "Haifa", null, null, "Israel");
+            var mapped = publisher.create(publication(itemId, 1, pickup)).get(5, TimeUnit.SECONDS);
+            var unmapped = publisher.create(publication(itemId, 1, PickupLocation.addressOnly("Side door")))
+                    .get(5, TimeUnit.SECONDS);
+
+            var rows = reader.discover(new DonationSearch(organization, Mode.ALL)).get(5, TimeUnit.SECONDS);
+            var withPoint = rows.stream().filter(r -> r.donationId().equals(mapped.donationId())).findFirst().orElseThrow();
+            assertTrue(withPoint.hasPickupCoordinates());
+            assertEquals(32.7940, withPoint.pickupLatitude(), 1e-9);
+            assertEquals(34.9896, withPoint.pickupLongitude(), 1e-9);
+            var without = rows.stream().filter(r -> r.donationId().equals(unmapped.donationId())).findFirst().orElseThrow();
+            assertFalse(without.hasPickupCoordinates());
+        }
+    }
+
+    @Test
+    @Timeout(30)
     void restaurantCanPublishAndOrganizationCanFindDonationsWithAddressOnlyPickup() throws Exception {
         database.execute(em -> {
             Restaurant restaurant = em.find(Restaurant.class, owner.getId());

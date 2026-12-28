@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.web.WebView?>
+<VBox xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="com.foodrescue.client.views.DonationMapView"
+      style="-fx-font-family: 'Segoe UI'; -fx-font-size: 14px; -fx-background-color: #f1f5f2; -fx-accent: #18755c;">
+    <VBox spacing="5" style="-fx-background-color: #123e35; -fx-padding: 18 26;">
+        <Label text="FOODRESCUE    /    ORGANIZATION" style="-fx-font-size: 11px; -fx-text-fill: #a6e3bf; -fx-font-weight: bold;"/>
+        <Label text="Donation map" style="-fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: white;"/>
+    </VBox>
+    <HBox spacing="10" alignment="CENTER_LEFT" style="-fx-padding: 12 22 4 22;">
+        <Button fx:id="myLocation" text="My location" onAction="#locate"
+                style="-fx-base: #1f6fd1; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 8 16;"/>
+        <Button text="Refresh" onAction="#refresh" style="-fx-padding: 8 16;"/>
+        <Label fx:id="status" wrapText="true" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+    </HBox>
+    <HBox spacing="14" VBox.vgrow="ALWAYS" style="-fx-padding: 8 22 18 22;">
+        <WebView fx:id="mapView" HBox.hgrow="ALWAYS" minWidth="420" minHeight="360"/>
+        <VBox spacing="10" minWidth="250" prefWidth="290" maxWidth="320"
+              style="-fx-background-color: white; -fx-background-radius: 10; -fx-border-color: #dbe5df; -fx-border-radius: 10; -fx-padding: 14;">
+            <Label text="Selected donation" style="-fx-font-size: 16px; -fx-font-weight: bold;"/>
+            <Label fx:id="selected" wrapText="true" text="Click a marker to see its details."/>
+            <Separator/>
+            <Label text="Not on the map yet" style="-fx-font-size: 16px; -fx-font-weight: bold;"/>
+            <Label text="These donations have no pickup coordinates." wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #51695f;"/>
+            <ListView fx:id="unmapped" VBox.vgrow="ALWAYS"/>
+            <Label text="Orange: restaurant pickup   •   Blue: you" wrapText="true" style="-fx-font-size: 12px; -fx-text-fill: #51695f;"/>
+        </VBox>
+    </HBox>
+</VBox>

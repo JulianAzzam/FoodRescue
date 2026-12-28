@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>FoodRescue map</title>
+    <!-- Leaflet 1.8.0 is bundled with the client. Do NOT upgrade to 1.9.x: tiles break in JavaFX 21 WebView. -->
+    <link rel="stylesheet" href="leaflet/leaflet.css">
+    <script src="leaflet/leaflet.js"></script>
+    <style>
+        html, body, #map { height: 100%; width: 100%; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', sans-serif; }
+    </style>
+</head>
+<body>
+<div id="map"></div>
+<script>
+    // Rendering layer only. All FoodRescue logic stays in Java (MapService and the view controller).
+    (function () {
+        var map = null;
+        var markers = {};
+        var me = null;
+        var COLORS = { RESTAURANT: '#e8780c', ORGANIZATION: '#1f8a4c', VOLUNTEER: '#7b3fb5', ME: '#1f6fd1' };
+
+        // Events go back to Java through WebEngine's alert handler, prefixed so Java can tell them apart.
+        function tellJava(event) {
+            window.alert('foodrescue:' + JSON.stringify(event));
+        }
+
+        function popup(text) {
+            var box = document.createElement('div');
+            box.textContent = text;   // textContent, never innerHTML: labels are data, not markup
+            box.style.whiteSpace = 'pre-line';
+            return box;
+        }
+
+        window.FoodRescueMap = {
+            init: function (tileUrl, attribution, lat, lng, zoom) {
+                map = L.map('map', { zoomControl: true }).setView([lat, lng], zoom);
+                var warned = false;
+                L.tileLayer(tileUrl, { maxZoom: 19, attribution: attribution })
+                    .on('tileerror', function () {
+                        if (!warned) { warned = true; tellJava({ type: 'tileError' }); }
+                    })
+                    .addTo(map);
+                map.on('click', function (e) {
+                    tellJava({ type: 'mapClick', lat: e.latlng.lat, lng: e.latlng.lng });
+                });
+            },
+            setCenter: function (lat, lng, zoom) {
+                map.setView([lat, lng], zoom);
+            },
+            addMarker: function (id, lat, lng, label, kind) {
+                if (markers[id]) { map.removeLayer(markers[id]); }
+                var marker = L.circleMarker([lat, lng], {
+                    radius: 9, weight: 2, color: '#ffffff', fillOpacity: 0.95,
+                    fillColor: COLORS[kind] || COLORS.RESTAURANT
+                }).addTo(map);
+                marker.bindPopup(popup(label));
+                marker.on('click', function () { tellJava({ type: 'markerClick', id: id }); });
+                markers[id] = marker;
+            },
+            removeMarker: function (id) {
+                if (markers[id]) { map.removeLayer(markers[id]); delete markers[id]; }
+            },
+            clearMarkers: function () {
+                for (var id in markers) { map.removeLayer(markers[id]); }
+                markers = {};
+            },
+            fitMarkers: function () {
+                var points = [];
+                for (var id in markers) { points.push(markers[id].getLatLng()); }
+                if (me) { points.push(me.getLatLng()); }
+                if (points.length > 0) { map.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 15 }); }
+            },
+            showMyLocation: function (lat, lng, accuracy, label) {
+                if (me) { map.removeLayer(me); }
+                me = L.layerGroup().addTo(map);
+                if (accuracy > 0) {
+                    L.circle([lat, lng], { radius: accuracy, color: COLORS.ME, weight: 1, fillOpacity: 0.12 }).addTo(me);
+                }
+                L.circleMarker([lat, lng], {
+                    radius: 8, weight: 3, color: '#ffffff', fillColor: COLORS.ME, fillOpacity: 1
+                }).bindPopup(popup(label)).addTo(me);
+                me.getLatLng = function () { return L.latLng(lat, lng); };
+            }
+        };
+    })();
+</script>
+</body>
+</html>
